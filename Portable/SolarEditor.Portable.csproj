@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Version>0.8.0</Version>
+    <AssemblyName>SolarEditor</AssemblyName>
+    <RootNamespace>SolarEditor</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
+    <Compile Include="../Shared/*.cs" />
+    <Compile Include="../AdjustableFrames.cs" />
+    <Compile Include="../AttachmentGeometry.cs" />
+    <Compile Include="../Brands.cs" />
+    <Compile Include="../CableGeometry.cs" />
+    <Compile Include="../CableRouting.cs" />
+    <Compile Include="../ClampModel.cs" />
+    <Compile Include="../ClampTracks.cs" />
+    <Compile Include="../ConnectorGeometry.cs" />
+    <Compile Include="../Extrusion.cs" />
+    <Compile Include="../JointLimits.cs" />
+    <Compile Include="../LayoutHardware.cs" />
+    <Compile Include="../LeadPhysics.cs" />
+    <Compile Include="../LoosePanels.cs" />
+    <Compile Include="../Model.cs" />
+    <Compile Include="../ModuleRear.cs" />
+    <Compile Include="../MountFit.cs" />
+    <Compile Include="../PanelAlignment.cs" />
+    <Compile Include="../ParkedLeads.cs" />
+    <Compile Include="../RailGeometry.cs" />
+    <Compile Include="../RegionalRoofs.cs" />
+    <Compile Include="../RoofCover.cs" />
+    <Compile Include="../RoofOutline.cs" />
+    <Compile Include="../RoofRidge.cs" />
+    <Compile Include="../Scene.cs" />
+    <Compile Include="../Sun.cs" />
+    <Compile Include="../WireTube.cs" />
+    <EmbeddedResource Include="../Modules.tsv.gz" Link="Modules.tsv.gz" />
+    <EmbeddedResource Include="../Catalog/*.tsv" Link="Catalog/%(Filename)%(Extension)" />
+    <Content Include="THIRD-PARTY.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../Examples/*.solar" Link="Examples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../LICENSE;../NOTICE.txt;../README.md;../CLAMPS.md;../COVERINGS.md;../MOUNT-FIT.md;../ROOF-REFERENCES.md;../REFERENCES.md" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

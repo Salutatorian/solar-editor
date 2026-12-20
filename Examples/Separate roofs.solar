@@ -1,0 +1,1133 @@
+{
+  "Version": 1,
+  "Name": "Separate roofs",
+  "Roofs": [
+    {
+      "Id": 1,
+      "Style": 9,
+      "X": 1.3288262e-07,
+      "Z": -1.52,
+      "Width": 12,
+      "Depth": 4.96,
+      "Height": 3,
+      "Pitch": 22,
+      "Heading": 0,
+      "Finish": 4,
+      "Thickness": 0.0005,
+      "PreferredMount": null,
+      "Frame": null,
+      "Outline": [
+        {
+          "X": 6,
+          "Y": 2.48
+        },
+        {
+          "X": -6,
+          "Y": 2.48
+        },
+        {
+          "X": -6,
+          "Y": -2.48
+        },
+        {
+          "X": -2,
+          "Y": -2.48
+        },
+        {
+          "X": -2,
+          "Y": -1.52
+        },
+        {
+          "X": 2,
+          "Y": -1.52
+        },
+        {
+          "X": 2,
+          "Y": -2.48
+        },
+        {
+          "X": 6,
+          "Y": -2.48
+        }
+      ]
+    },
+    {
+      "Id": 2,
+      "Style": 9,
+      "X": 3.9999998,
+      "Z": 2.4800003,
+      "Width": 4,
+      "Depth": 3.04,
+      "Height": 3,
+      "Pitch": 33.3929,
+      "Heading": 180,
+      "Finish": 4,
+      "Thickness": 0.0005,
+      "PreferredMount": null,
+      "Frame": null,
+      "Outline": [
+        {
+          "X": 2,
+          "Y": -1.52
+        },
+        {
+          "X": 2,
+          "Y": 1.52
+        },
+        {
+          "X": -2,
+          "Y": 1.52
+        },
+        {
+          "X": -2,
+          "Y": -1.52
+        }
+      ]
+    },
+    {
+      "Id": 3,
+      "Style": 9,
+      "X": -4,
+      "Z": 2.4799998,
+      "Width": 4,
+      "Depth": 3.04,
+      "Height": 3,
+      "Pitch": 33.3929,
+      "Heading": 180,
+      "Finish": 4,
+      "Thickness": 0.0005,
+      "PreferredMount": null,
+      "Frame": null,
+      "Outline": [
+        {
+          "X": 2,
+          "Y": -1.52
+        },
+        {
+          "X": 2,
+          "Y": 1.52
+        },
+        {
+          "X": -2,
+          "Y": 1.52
+        },
+        {
+          "X": -2,
+          "Y": -1.52
+        }
+      ]
+    },
+    {
+      "Id": 4,
+      "Style": 9,
+      "X": 11,
+      "Z": 1,
+      "Width": 12,
+      "Depth": 4.96,
+      "Height": 3,
+      "Pitch": 14,
+      "Heading": 90,
+      "Finish": 4,
+      "Thickness": 0.0005,
+      "PreferredMount": null,
+      "Frame": null,
+      "Outline": [
+        {
+          "X": 6,
+          "Y": 2.48
+        },
+        {
+          "X": -6,
+          "Y": 2.48
+        },
+        {
+          "X": -6,
+          "Y": -2.48
+        },
+        {
+          "X": -2,
+          "Y": -2.48
+        },
+        {
+          "X": -2,
+          "Y": -1.52
+        },
+        {
+          "X": 2,
+          "Y": -1.52
+        },
+        {
+          "X": 2,
+          "Y": -2.48
+        },
+        {
+          "X": 6,
+          "Y": -2.48
+        }
+      ]
+    }
+  ],
+  "Units": [
+    {
+      "Id": 1,
+      "RoofId": 1,
+      "Side": 0,
+      "X": -4.095,
+      "Y": 0.3,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    },
+    {
+      "Id": 2,
+      "RoofId": 1,
+      "Side": 0,
+      "X": -2.925,
+      "Y": 0.3,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    },
+    {
+      "Id": 3,
+      "RoofId": 1,
+      "Side": 0,
+      "X": -1.755,
+      "Y": 0.3,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    },
+    {
+      "Id": 4,
+      "RoofId": 1,
+      "Side": 0,
+      "X": -0.585,
+      "Y": 0.3,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    },
+    {
+      "Id": 5,
+      "RoofId": 1,
+      "Side": 0,
+      "X": 0.585,
+      "Y": 0.3,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    },
+    {
+      "Id": 6,
+      "RoofId": 1,
+      "Side": 0,
+      "X": 1.755,
+      "Y": 0.3,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    },
+    {
+      "Id": 7,
+      "RoofId": 1,
+      "Side": 0,
+      "X": 2.925,
+      "Y": 0.3,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    },
+    {
+      "Id": 8,
+      "RoofId": 1,
+      "Side": 0,
+      "X": 4.095,
+      "Y": 0.3,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    },
+    {
+      "Id": 9,
+      "RoofId": 3,
+      "Side": 0,
+      "X": -1.17,
+      "Y": 0,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    },
+    {
+      "Id": 10,
+      "RoofId": 3,
+      "Side": 0,
+      "X": 0,
+      "Y": 0,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    },
+    {
+      "Id": 11,
+      "RoofId": 3,
+      "Side": 0,
+      "X": 1.17,
+      "Y": 0,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    },
+    {
+      "Id": 12,
+      "RoofId": 4,
+      "Side": 0,
+      "X": -4.095,
+      "Y": 0.43,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    },
+    {
+      "Id": 13,
+      "RoofId": 4,
+      "Side": 0,
+      "X": -2.925,
+      "Y": 0.43,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    },
+    {
+      "Id": 14,
+      "RoofId": 4,
+      "Side": 0,
+      "X": -1.755,
+      "Y": 0.43,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    },
+    {
+      "Id": 15,
+      "RoofId": 4,
+      "Side": 0,
+      "X": -0.585,
+      "Y": 0.43,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    },
+    {
+      "Id": 16,
+      "RoofId": 4,
+      "Side": 0,
+      "X": 0.585,
+      "Y": 0.43,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    },
+    {
+      "Id": 17,
+      "RoofId": 4,
+      "Side": 0,
+      "X": 1.755,
+      "Y": 0.43,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    },
+    {
+      "Id": 18,
+      "RoofId": 4,
+      "Side": 0,
+      "X": 2.925,
+      "Y": 0.43,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    },
+    {
+      "Id": 19,
+      "RoofId": 4,
+      "Side": 0,
+      "X": 4.095,
+      "Y": 0.43,
+      "Module": {
+        "Name": "Seraphim SRP-430-BTD-BG",
+        "Tech": "N-type TOPCon bifacial",
+        "Watts": 430.0,
+        "Volts": 32.3,
+        "Width": 1.134,
+        "Height": 1.722,
+        "Gamma": -0.34,
+        "Noct": 45,
+        "Estimated": false,
+        "Lead": 0.6,
+        "Brand": "Seraphim",
+        "Source": "https://seraphim-energy.com/uploads/upload/files/20250523/fc9f41f6f927aa577e06add6c8b282dc.pdf",
+        "Rear": {
+          "Boxes": 3,
+          "Row": 0.5,
+          "Inset": 0.14,
+          "Side": "L",
+          "Plus": 0.25,
+          "Minus": 0.35,
+          "Note": "Rear drawing p.2, row and outer box centre visually estimated. Positive and negative explicitly labelled. Custom available.",
+          "Edited": false
+        }
+      },
+      "Mount": {
+        "Type": 10,
+        "Lift": 0.14,
+        "Tilt": 0,
+        "Depth": 0.025,
+        "Span": 0.68,
+        "RailGap": 0.6,
+        "Bolt": 0.025,
+        "Fixture": 0.005,
+        "Diameter": 0.006,
+        "Xpt": false,
+        "FootWidth": 0.1,
+        "FootLength": 0.08
+      },
+      "Landscape": false,
+      "Empty": false,
+      "Locked": false,
+      "HasMount": false
+    }
+  ],
+  "Clamps": [],
+  "Cables": [],
+  "Sun": {
+    "Mode": 1,
+    "Azimuth": 218,
+    "Elevation": 48,
+    "Direct": 850,
+    "Diffuse": 105,
+    "Ambient": 24,
+    "Place": "Sydney, Australia",
+    "Latitude": -33.87,
+    "Longitude": 151.21,
+    "Offset": 10,
+    "Local": "2026-09-21T15:00:00",
+    "WeatherTime": null,
+    "LiveDirect": 0,
+    "LiveDiffuse": 0,
+    "LiveTemperature": 0,
+    "LiveGlobal": 0,
+    "Zone": "Australia/Sydney",
+    "WeatherOffset": null
+  },
+  "Camera": {
+    "Azimuth": 23,
+    "Elevation": 41,
+    "Distance": 30.4,
+    "X": 3.65,
+    "Y": 3.7,
+    "Z": 0.5
+  }
+}

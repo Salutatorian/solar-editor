@@ -1,0 +1,362 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Threading;
+using System.Diagnostics;
+
+namespace SolarEditor;
+
+internal sealed partial class PortableWindow
+{
+    static double Distance(Point delta)=>Math.Sqrt(delta.X*delta.X+delta.Y*delta.Y);
+    float Aspect=>(float)(viewport.Bounds.Width/Math.Max(1,viewport.Bounds.Height));
+    Point last,down;
+    string gesture="";
+    Unit? drag;
+    Vector2 grab;
+    bool flying;
+    readonly HashSet<Key> held=[];
+    readonly Stopwatch flightClock=Stopwatch.StartNew();
+    readonly DispatcherTimer flyTimer=new(){Interval=TimeSpan.FromMilliseconds(16)};
+    record Lead(Unit Panel,bool Plus,Vector3 Root,Vector3 Point);
+    Lead? pulled;
+    CableGrip? grip;
+    Cable? disconnect;
+    Point? Screen(Vector3 world)
+    {
+        var camera=project.Camera;
+        var v=Vector4.Transform(new Vector4(world,1),camera.Matrix(Aspect));
+        return v.W<=0?null:new Point((v.X/v.W+1)*viewport.Bounds.Width/2,(1-v.Y/v.W)*viewport.Bounds.Height/2);
+    }
+    Vector3 Ray(Point pt)
+    {
+        var cam=project.Camera;
+        Matrix4x4.Invert(cam.Matrix(Aspect),out var m);
+        var v=Vector4.Transform(new Vector4((float)(pt.X*2/viewport.Bounds.Width-1),(float)(1-pt.Y*2/viewport.Bounds.Height),.5f,1),m);
+        return Vector3.Normalize(new Vector3(v.X,v.Y,v.Z)/v.W-cam.Eye);
+    }
+    Face? Deck(Point p)
+    {
+        var ray=Ray(p);
+        return project.Roofs.SelectMany(r=>r.Faces()).Select(f=>(f,d:f.Hit(project.Camera.Eye,ray)))
+            .Where(t=>float.IsFinite(t.d)).OrderBy(t=>t.d).FirstOrDefault().f;
+    }
+    Vector2 Local(Face f,Point p)
+    {
+        var ray=Ray(p);var eye=project.Camera.Eye;
+        return f.Local(eye+ray*f.Hit(eye,ray,false));
+    }
+    Unit? At(Point p)
+    {
+        var ray=Ray(p);
+        var eye=project.Camera.Eye;
+        float nearest=Deck(p)?.Hit(eye,ray)??float.PositiveInfinity;
+        Unit? picked=null;
+        foreach(var u in project.Units)
+        {
+            if(hidden && !u.HasMount)continue;
+            var f=u.Front(project.Surface(u));
+            var d=f.Hit(eye,ray);
+            if(!float.IsFinite(d) && u.HasMount && u.Mount.Rail!=null)
+            {
+                var pt=Local(f,p);
+                var ends=Extrusion.Bounds(u);
+                if(Math.Abs(Math.Abs(pt.Y)-u.Height*u.Mount.RailGap/2)<.03f && pt.X>=ends.Left && pt.X<=ends.Right)d=f.Hit(eye,ray,false);
+            }
+            if(d<nearest){picked=u;nearest=d;}
+        }
+        return picked;
+    }
+    Unit? Proposed(Point p,KeyModifiers keys)
+    {
+        var deck=drag!=null?project.Surface(drag):Deck(p);
+        if(deck==null)return null;
+        var unit=drag??new Unit(Next(project.Units.Select(u=>u.Id)),deck.Roof.Id,deck.Index,0,0,module,rack,
+            landscape,Empty:mode=="rack",HasMount:mode=="rack");
+        var pt=Local(deck,p);
+        if(!float.IsFinite(pt.X+pt.Y))return null;
+        if(drag!=null)pt-=grab;
+        else for(int i=0;i<2;i++)
+        {
+            var raised=project.Resting(unit with {X=pt.X,Y=pt.Y}).Front(deck);
+            var ray=Ray(p);var eye=project.Camera.Eye;
+            float d=raised.Hit(eye,ray,false);if(float.IsFinite(d))pt=deck.Local(eye+ray*d);
+        }
+        if(keys.HasFlag(KeyModifiers.Control))
+        {
+            var match=project.Units.Where(u=>unit.Loose && u.Empty && u.RoofId==unit.RoofId && u.Side==unit.Side &&
+                Math.Abs(pt.X-u.X)<=u.Width/2 && Math.Abs(pt.Y-u.Y)<=u.Footprint/2).MinBy(u=>Vector2.DistanceSquared(pt,new(u.X,u.Y)));
+            pt=match!=null?new(match.X,match.Y):new(MathF.Round(pt.X*20)/20,MathF.Round(pt.Y*20)/20);
+        }
+        else if(keys.HasFlag(KeyModifiers.Shift))return project.Align(unit,pt,drag!=null,out _);
+        return project.Resting(unit with {X=pt.X,Y=pt.Y});
+    }
+    void DrawPlacement(Point p,KeyModifiers keys)
+    {
+        overlay.Children.Clear();
+        var u=Proposed(p,keys);if(u==null)return;
+        var f=u.Front(project.Surface(u));
+        var issue=project.PlacementIssue(u);
+        var poly=new Polygon{Stroke=issue==null?Brushes.White:Brushes.DarkRed,StrokeThickness=2,Fill=new SolidColorBrush(Color.FromArgb(66,255,255,255))};
+        foreach(var (x,y) in new[]{(-1,-1),(1,-1),(1,1),(-1,1)})
+        {
+            var ends=Extrusion.Bounds(u);
+            if(Screen(f.Point(u.Empty?(x<0?ends.Left:ends.Right):x*f.W/2,y*f.H/2*(u.Empty?u.Mount.RailGap:1))) is not Point q)return;
+            poly.Points.Add(q);
+        }
+        overlay.Children.Add(poly);
+        Notice(issue??$"{u.X:0.###} × {u.Y:0.###} m   ·   Shift to align   ·   Ctrl to snap");
+    }
+    void Dot(Point p,string text)
+    {
+        if(p.X<0||p.Y<0||p.X>=viewport.Bounds.Width||p.Y>=viewport.Bounds.Height)return;
+        var mark=new Border{Background=Brushes.White,BorderBrush=Brushes.Black,BorderThickness=new Thickness(1),
+            CornerRadius=new CornerRadius(9),Width=17,Height=17,Child=new TextBlock{Text=text,FontSize=12,
+            TextAlignment=TextAlignment.Center,Foreground=Brushes.Black}};
+        Canvas.SetLeft(mark,p.X-8.5);Canvas.SetTop(mark,p.Y-8.5);overlay.Children.Add(mark);
+    }
+    IEnumerable<(ClampSite Site,Point At)> Markers(ClampTracks tracks)
+    {
+        if(mode is "seat" or "remove"){
+            foreach(var c in project.Clamps)
+                if(tracks.Resolve(c.Key) is ClampSite s && (mode=="remove"||!c.Seated && tracks.CanSeat(s))
+                    && Screen(tracks.Head(s)) is Point p)yield return(s,p);
+            yield break;
+        }
+        var mid=mode=="mid";
+        foreach(var run in tracks.Runs)
+        {
+            if(mid && run.System.Fixed())continue;
+            foreach(var site in tracks.Guides(run,mid))
+                if(tracks.PlacementIssue(site)==null && Screen(tracks.Marker(site)) is Point p)yield return(site,p);
+        }
+        foreach(var site in tracks.Slots.Values)
+            if(site.Key.Mid==mid && tracks.PlacementIssue(site)==null && Screen(tracks.Marker(site)) is Point p)yield return(site,p);
+    }
+    void DrawGuides()
+    {
+        overlay.Children.Clear();
+        if(mode is "mid" or "end" or "seat" or "remove")
+        {
+            var layout=new ClampTracks(project);
+            if(mode is "mid" or "end")
+                foreach(var run in layout.Runs.Where(r=>!r.Fixed))
+                foreach(var piece in layout.Exposed(run))
+                    if(Screen(run.Point(piece.Start)) is Point a && Screen(run.Point(piece.End)) is Point b)
+                        overlay.Children.Add(new Line{StartPoint=a,EndPoint=b,Stroke=Brushes.White,StrokeThickness=1.5});
+            foreach(var marker in Markers(layout))Dot(marker.At,mode=="remove"?"−":"+");
+        }
+        if(mode=="wire")foreach(var lead in Leads())if(Screen(lead.Point) is Point point)Dot(point,lead.Plus?"+":"−");
+    }
+    void ClampAt(Point p,bool exact)
+    {
+        var tracks=new ClampTracks(project);
+        bool adding=mode is "mid" or "end";
+        var hit=Markers(tracks).Where(m=>Distance(m.At-p)<13 && (!adding || !exact || tracks.SystemFor(m.Site.Key).Fixed()))
+            .OrderBy(m=>Distance(m.At-p)).FirstOrDefault().Site;
+        if(adding && hit==null)
+        {
+            float depth=float.PositiveInfinity;var eye=project.Camera.Eye;var ray=Ray(p);
+            foreach(var run in tracks.Runs.Where(r=>!r.Fixed))
+            {
+                var f=run.Plane with {Center=run.Plane.Point(0,0,ClampRun.Top)};
+                float d=f.Hit(eye,ray,false);
+                if(d>=depth)continue;
+                var q=f.Local(eye+ray*d);
+                if(!run.Contains(q.X) || Math.Abs(q.Y-run.Y)>.045f)continue;
+                depth=d;hit=run.At(q.X,mode=="mid");
+                var contact=tracks.Contact(hit);
+                if(mode=="end" && (contact.Left||contact.Right))hit=run.At(q.X,false,contact.Left?1:-1);
+            }
+        }
+        if(hit==null){Notice("Choose a compatible rail or a marked position.");return;}
+        if(adding && tracks.PlacementIssue(hit) is string issue){Notice(issue);return;}
+        Edit(()=>{
+            if(mode=="remove")project.Clamps.RemoveAll(c=>c.Key==hit.Key);
+            else if(mode=="seat"){
+                int index=project.Clamps.FindIndex(c=>c.Key==hit.Key);
+                project.Clamps[index]=project.Clamps[index] with {Seated=true};
+            }else project.Clamps.Add(new(hit.Key,false,tracks.SystemFor(hit.Key)));
+        });
+    }
+    IEnumerable<Lead> Leads()
+    {
+        foreach(var u in project.Units.Where(u=>!u.Empty))
+        foreach(var plus in new[]{true,false})
+        {
+            if(project.Cables.Any(c=>(plus?c.Positive:c.Negative)==u.Id))continue;
+            var deck=project.Surface(u);var f=u.Plane(deck);
+            yield return new(u,plus,u.Port(f,plus),u.FreeTip(f,plus,deck));
+        }
+    }
+    Lead? FindLead(Point p)=>Leads().Where(l=>Screen(l.Point) is Point a && Distance(a-p)<18).MinBy(l=>Distance(Screen(l.Point)!.Value-p));
+    CableGrip? FindGrip(Point p)
+    {
+        CableGrip? found=null;double nearest=14;
+        foreach(var cable in project.Cables)
+        {
+            var path=project.WirePath(cable);int joint=0;
+            foreach(var node in project.Joints(cable,path))
+            {
+                if(Screen(node.Center) is Point pos && Distance(pos-p)<nearest){
+                    found=new(cable,project.Ends(cable).Positive+joint*cable.Extension,node.Center,joint);
+                    nearest=Distance(pos-p);
+                }
+                joint++;
+            }
+            if(nearest<10)continue;
+            float at=0;
+            for(int i=1;i<path.Count;i++){
+                var a=path[i-1];var b=path[i];float len=Vector3.Distance(a,b);
+                if(Screen(a) is Point start && Screen(b) is Point end){
+                    var v=end-start;float t=(float)Math.Clamp(Avalonia.Vector.Dot(p-start,v)/Math.Max(v.X*v.X+v.Y*v.Y,.001),0,1);
+                    double distance=Distance(p-(start+v*t));
+                    if(distance<nearest){nearest=distance;found=new(cable,at+t*len,Vector3.Lerp(a,b,t),-1);}
+                }
+                at+=len;
+            }
+        }
+        return found;
+    }
+    Vector3 AimAt(Point p,Vector3 center)
+    {
+        var view=project.Camera;var ray=Ray(p);var axis=Vector3.Normalize(view.Target-view.Eye);
+        return view.Eye+ray*(Vector3.Dot(center-view.Eye,axis)/Vector3.Dot(ray,axis));
+    }
+    void DropWire(Point p)
+    {
+        if(pulled is Lead a){
+            var other=FindLead(p);
+            if(other!=null && other.Panel!=a.Panel && other.Plus!=a.Plus)
+            {
+                var cable=new Cable(a.Plus?a.Panel.Id:other.Panel.Id,a.Plus?other.Panel.Id:a.Panel.Id,extension,[]);
+                if(project.ConnectionIssue(cable) is string problem){Notice(problem);return;}
+                Edit(()=>project.Join(project.MeetAt(cable,a.Plus,other.Point)));
+            }
+            else if(other==null)
+                Edit(()=>project.Units[project.Units.IndexOf(a.Panel)]=a.Panel.WithFreeTip(project.Surface(a.Panel),a.Plus,AimAt(p,a.Point)));
+            else Notice("Drag between opposite polarities on different panels.");
+        }
+        else if(grip is CableGrip item)Edit(()=>project.Cables[project.Cables.IndexOf(item.Cable)]=project.MoveGrip(item,AimAt(p,item.Center),out _));
+    }
+    void WirePreview(Point p)
+    {
+        DrawGuides();
+        var start=pulled?.Root??grip?.Center;
+        if(start==null || Screen(start.Value) is not Point from)return;
+        var target=AimAt(p,pulled?.Point??start.Value);
+        if(pulled is Lead lead)target=LeadPhysics.Limit(start.Value,target,lead.Panel.Module.LengthOf(lead.Plus)+extension);
+        else if(grip is CableGrip item){
+            var moved=project.MoveGrip(item,target,out _);
+            var mark=project.Stops(moved).MinBy(s=>Vector3.DistanceSquared(s.Position,target));
+            target=mark.Position;
+        }
+        if(Screen(target) is not Point to)return;
+        overlay.Children.Add(new Line{StartPoint=from,EndPoint=to,Stroke=Brushes.Black,StrokeThickness=3});
+        Dot(to,pulled==null?"·":pulled.Plus?"+":"−");
+    }
+
+    void ToggleFly()
+    {
+        flying=!flying;held.Clear();viewport.Focus();
+        if(flying){flightClock.Restart();flyTimer.Start();Notice("Fly   ·   WASD   ·   Space / C   ·   Drag right to look   ·   Esc returns to CAD");}
+        else{flyTimer.Stop();Notice("CAD controls");}
+    }
+    void FlightTick()
+    {
+        float elapsed=Math.Min(.1f,(float)flightClock.Elapsed.TotalSeconds);flightClock.Restart();
+        int Axis(Key a,Key b)=>(held.Contains(a)?1:0)-(held.Contains(b)?1:0);
+        var move=new Vector3(Axis(Key.D,Key.A),Axis(Key.Space,Key.C),Axis(Key.W,Key.S));
+        if(move==Vector3.Zero)return;
+        project.Camera=Flight.Step(project.Camera,move,Vector2.Zero,elapsed*3,.2f);Queue(true);
+    }
+    void SetupInput()
+    {
+        flyTimer.Tick+=(_,_)=>FlightTick();
+        Deactivated+=(_,_)=>{held.Clear();CancelGesture();};
+        viewport.PointerPressed+=(_,e)=>{
+            viewport.Focus();var p=down=last=e.GetPosition(viewport);
+            var state=e.GetCurrentPoint(viewport).Properties;
+            if(state.IsRightButtonPressed || state.IsMiddleButtonPressed){
+                gesture=state.IsMiddleButtonPressed||e.KeyModifiers.HasFlag(KeyModifiers.Shift)?"pan":"orbit";
+                if(mode=="wire" && gesture=="orbit")disconnect=FindGrip(p)?.Cable;
+            }
+            else if(mode=="wire"){pulled=FindLead(p);if(pulled==null)grip=FindGrip(p);gesture="wire";}
+            else if(mode is "mid" or "end" or "seat" or "remove"){ClampAt(p,e.KeyModifiers.HasFlag(KeyModifiers.Control));return;}
+            else if(mode is "panel" or "rack"){
+                if(Proposed(p,e.KeyModifiers) is Unit added){
+                    if(project.PlacementIssue(added) is string problem){Notice(problem);return;}
+                    Edit(()=>{roofId=added.RoofId;side=added.Side;project.Units.Add(added);});
+                }
+                return;
+            }
+            else if(At(p) is Unit unit){
+                selected=unit.Id;roofId=unit.RoofId;side=unit.Side;module=unit.Module;landscape=unit.Landscape;
+                if(unit.HasMount)rack=unit.Mount;
+                Switch(tool==Tool.Mounts||unit.Empty?Tool.Mounts:Tool.Panels);
+                if(unit.Locked || project.Clamps.Any(c=>c.Seated && (c.Key.UnitId==unit.Id || c.Key.NeighborId==unit.Id)) ||
+                   project.Clamps.Count>0 && new ClampTracks(project).Gripped(unit.Id))return;
+                drag=unit;gesture="move";grab=Local(project.Surface(unit),p)-new Vector2(unit.X,unit.Y);
+            }else{
+                selected=0;
+                if(Deck(p) is Face deck){roofId=deck.Roof.Id;side=deck.Index;rack=MountFit.FirstMatch(deck.Roof)??new();}
+                Refresh();return;
+            }
+            e.Pointer.Capture(viewport);
+        };
+        viewport.PointerMoved+=(_,e)=>{
+            var p=e.GetPosition(viewport);var d=p-last;last=p;
+            var delta=new Vector2((float)d.X,(float)d.Y);
+            if(Distance(p-down)>4)disconnect=null;
+            if(gesture=="pan")project.Camera=Cad.Pan(project.Camera,delta,(float)viewport.Bounds.Height,1);
+            else if(gesture=="orbit")project.Camera=flying?Flight.Step(project.Camera,Vector3.Zero,delta,0,.2f):Cad.Orbit(project.Camera,delta,1);
+            else if(gesture=="wire"){WirePreview(p);return;}
+            else if(gesture=="move" || mode is "panel" or "rack"){DrawPlacement(p,e.KeyModifiers);return;}
+            else return;
+            Queue(true);
+        };
+        viewport.PointerReleased+=(_,e)=>{
+            var p=e.GetPosition(viewport);
+            if(disconnect is Cable c && Distance(p-down)<=4)Edit(()=>project.Unplug(c));
+            if(gesture=="move" && drag is Unit original && Distance(p-down)>2 && Proposed(p,e.KeyModifiers) is Unit next)
+                Edit(()=>project.Units[project.Units.IndexOf(original)]=next);
+            if(gesture=="wire" && Distance(p-down)>2)DropWire(p);
+            CancelGesture();e.Pointer.Capture(null);DrawGuides();
+        };
+        viewport.PointerCaptureLost+=(_,_)=>CancelGesture();
+        viewport.PointerWheelChanged+=(_,e)=>{
+            var p=e.GetPosition(viewport);var cam=project.Camera;
+            var after=Cad.Zoom(cam,(float)e.Delta.Y,1);
+            float t=Deck(p)?.Hit(cam.Eye,Ray(p))??cam.Distance;
+            var shift=Ray(p)*t*(1-after.Distance/cam.Distance);
+            project.Camera=after with {X=cam.X+shift.X,Y=cam.Y+shift.Y,Z=cam.Z+shift.Z};
+            Queue(true);e.Handled=true;
+        };
+        KeyDown+=(_,e)=>{
+            if(e.Source is TextBox or ComboBox)return;
+            if((e.KeyModifiers&(KeyModifiers.Control|KeyModifiers.Meta))!=0){
+                if(e.Key==Key.Z)History(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+                else if(e.Key==Key.Y)History(true);
+                else if(e.Key==Key.O)Open();
+                else if(e.Key==Key.S)_=Save(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+                else return;
+            }
+            else if(e.Key==Key.Escape){if(flying)ToggleFly();CancelGesture();Begin("select");}
+            else if(e.Key is Key.Delete or Key.Back)DeleteSelected();
+            else if(flying && e.Key is Key.W or Key.A or Key.S or Key.D or Key.Space or Key.C){FlightTick();held.Add(e.Key);}
+            else if(e.Key==Key.R && Selected is Unit u && !u.Locked)Edit(()=>project.Units[project.Units.IndexOf(u)]=u with {Landscape=!u.Landscape});
+            else if(e.Key==Key.L && Selected is Unit selectedUnit)Edit(()=>project.Units[project.Units.IndexOf(selectedUnit)]=selectedUnit with {Locked=!selectedUnit.Locked});
+            else if(e.Key==Key.F)FitAll();
+            else if(e.Key is Key.LeftShift or Key.RightShift && (mode is "panel" or "rack" || drag!=null))DrawPlacement(last,e.KeyModifiers|KeyModifiers.Shift);
+            else return;
+            e.Handled=true;
+        };
+        KeyUp+=(_,e)=>{
+            if(flying){FlightTick();held.Remove(e.Key);}
+            if(e.Key is Key.LeftShift or Key.RightShift && (mode is "panel" or "rack" || drag!=null))DrawPlacement(last,e.KeyModifiers&~KeyModifiers.Shift);
+        };
+    }
+    void CancelGesture(){gesture="";drag=null;pulled=null;grip=null;disconnect=null;}
+}

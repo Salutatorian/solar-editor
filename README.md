@@ -1,0 +1,67 @@
+# Solar Editor
+
+Build a solar array one part at a time. Lay rails across a roof, line up the panels, then look underneath to connect the leads. Move the sun from morning to evening and see which panels fall into shade.
+
+[**Download Solar Editor**](https://github.com/Salutatorian/solar-editor/releases/latest) · [Report a bug](https://github.com/Salutatorian/solar-editor/issues/new/choose) · [Windows guide](WINDOWS.md) · [Contribute](CONTRIBUTING.md)
+
+![A 22-panel solar array arranged around a courtyard roof in the Windows editor](docs/images/courtyard.png)
+
+## Download
+
+Choose the archive for your computer. The main builds include the runtime. The [latest release](https://github.com/Salutatorian/solar-editor/releases/latest) also includes SHA-256 checksums.
+
+| Computer | Download | Start the app |
+|---|---|---|
+| Windows x64 | [Windows ZIP](https://github.com/Salutatorian/solar-editor/releases/latest/download/SolarEditor-Windows.zip) | Extract and run `SolarEditor.exe`. Requires OpenGL 3.3. |
+| Linux x64 | [Linux tar.gz](https://github.com/Salutatorian/solar-editor/releases/latest/download/SolarEditor-Linux-x64.tar.gz) | Extract and run `./SolarEditor/SolarEditor` in a desktop session with X11 or XWayland. |
+| Mac with an M-series chip | [Apple silicon ZIP](https://github.com/Salutatorian/solar-editor/releases/latest/download/SolarEditor-macOS-AppleSilicon.zip) | Unzip and move **Solar Editor.app** to Applications. |
+| Mac with an Intel processor | [Intel ZIP](https://github.com/Salutatorian/solar-editor/releases/latest/download/SolarEditor-macOS-Intel.zip) | Unzip and move **Solar Editor.app** to Applications. |
+
+The smaller [Windows Light ZIP](https://github.com/Salutatorian/solar-editor/releases/latest/download/SolarEditor-Light.zip) requires .NET 10 Desktop Runtime x64. Mac builds are ad hoc signed and have no Apple notarization. macOS may block the first launch. Windows builds have no publisher certificate.
+
+## A first project
+
+1. Open **Rail practice** from the examples. On Windows, choose **File → Open** and browse to the extracted Examples folder.
+2. In **Panels**, start placing a bare panel. Hold **Shift** beside the first frame to line up the edge. Press **Esc** when finished.
+3. In **Mounts**, place a mid clamp at the joint, then seat it. Use **Clamp contact** to inspect a close-up.
+4. Open **Wiring practice**. In **Wiring**, drag a free positive plug to a negative plug. Try a longer extension if the leads fall short. Right-click a cable to disconnect it.
+5. Change the hour under **Sun** and compare the estimated output in **Stats**. Save a copy as a `.solar` file.
+
+Right-drag to orbit, middle-drag to pan, and scroll to zoom. Delete or Backspace removes a selection. Use Ctrl+Z to undo, or Command+Z on Mac.
+
+## Inside the editor
+
+| A clamp resting on two frames | Connected solar plugs |
+|---|---|
+| ![Mid clamp over the raised lips of two panels](docs/images/mid-contact.png) | ![Mated connectors on black leads with a small polarity band](docs/images/joined-plugs.png) |
+| **Morning sun** | **Evening sun** |
+| ![Practice frames at 09:00 in Nairobi](docs/images/morning-sun.png) | ![The same frames at 17:00](docs/images/evening-sun.png) |
+
+![String statistics alongside a practice layout](docs/images/string-stats.png)
+
+These screenshots show the Windows edition. Linux and macOS use a new Avalonia desktop interface with software rendering. The editions share the project format, solar calculations, catalog, placement rules and cable model. Windows has additional tools for drawing and tracing custom roof outlines, detailed hardware previews, wire guides and in-app updates. The portable edition opens existing custom roofs and offers editable presets. Use GitHub Releases for portable updates.
+
+## Data and limits
+
+- Includes 22,244 panel entries. Estimated sizes and incomplete rear specifications are marked in the catalog. A missing frame depth uses an illustrative 44 mm default.
+- Projects are stored locally. Location searches and weather requests use online services. Optional manufacturer images on Windows are fetched from their source sites.
+- This is a layout simulator. Check [roof coverings](COVERINGS.md), [attachment rules](MOUNT-FIT.md), [clamp geometry](CLAMPS.md), [regional roof examples](ROOF-REFERENCES.md) and [sources](REFERENCES.md) for the model assumptions. A simulated fit does not certify structural strength, electrical safety or a manufacturer-approved installation.
+
+## Build from source
+
+Install the .NET 10 SDK. From a checkout, run the portable app on Linux, macOS or Windows.
+
+```sh
+dotnet run --project Portable -c Release
+dotnet run --project Portable -c Release -- --check
+dotnet run --project Portable -c Release -- --smoke
+```
+
+The smoke test opens a desktop window and closes it after checking the editing tabs. On Windows, run the full editor and the model tests with the following commands.
+
+```powershell
+dotnet run --project SolarEditor.csproj -c Release
+dotnet run --project tests/NavigationChecks.csproj -c Release
+```
+
+[MIT license](LICENSE) for the project code. Bundled libraries and data retain their own terms in the [third-party notices](NOTICE.txt) and [portable dependency notices](Portable/THIRD-PARTY.txt).

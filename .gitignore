@@ -1,0 +1,17 @@
+bin/
+obj/
+.vs/
+*.user
+*.solar
+!Examples/Wiring practice.solar
+!Examples/Adjustable frames.solar
+!Examples/Courtyard.solar
+!Examples/Separate roofs.solar
+!Examples/Clamp practice.solar
+!Examples/Rail practice.solar
+!Examples/Clamp contact.solar
+dist/
+.DS_Store
+*.exe
+*.zip
+
