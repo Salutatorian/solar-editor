@@ -39,8 +39,8 @@ else
 fi
 mkdir -p "$bin" "$resources"
 install -m 755 "$stage/publish/SolarEditor" "$bin/SolarEditor"
-cp -R Examples "$resources/"
-cp README.md REFERENCES.md MOUNT-FIT.md ROOF-REFERENCES.md COVERINGS.md CLAMPS.md NOTICE.txt LICENSE Portable/THIRD-PARTY.txt "$resources/"
+cp -R Examples docs "$resources/"
+cp README.md WINDOWS.md CONTRIBUTING.md REFERENCES.md MOUNT-FIT.md ROOF-REFERENCES.md COVERINGS.md CLAMPS.md NOTICE.txt LICENSE Portable/THIRD-PARTY.txt "$resources/"
 
 if [[ $rid == linux-x64 ]]; then
   tar -czf "$stage/$asset" -C "$stage" SolarEditor

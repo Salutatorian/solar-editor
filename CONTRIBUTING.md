@@ -12,4 +12,4 @@ Open a pull request explaining the user-visible change and what you tested. Incl
 
 ## Releases
 
-The [desktop workflow](.github/workflows/windows-release.yml) builds on the main branch. A version tag such as `v0.8.0` also publishes GitHub release downloads after the checks pass on every target. Bump the versions in both project files together. The two loose Windows executables support the in-app updater. The archives include examples and notices.
+The [desktop workflow](https://github.com/Salutatorian/solar-editor/blob/main/.github/workflows/windows-release.yml) builds on the main branch. A version tag such as `v0.8.0` also publishes GitHub release downloads after the checks pass on every target. Bump the versions in both project files together. The two loose Windows executables support the in-app updater. The archives include examples and notices.

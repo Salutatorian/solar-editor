@@ -215,13 +215,13 @@ internal sealed partial class PortableWindow : Window
             if(mounts.SelectedIndex<0)return;
             rack=choices[mounts.SelectedIndex].Mount;mode="select";BuildInspector();
         };
-        INote($"{choices.Length} compatible presets   ·   {ClampHardware.SystemOf(edit.Type).Label()}");
+        INote($"{choices.Length} compatible {(choices.Length==1?"preset":"presets")}   ·   {ClampHardware.SystemOf(edit.Type).Label()}");
         var lift=IField("Edge clearance (m)",edit.Lift);
         var tilt=IField("Tilt (°)",edit.Tilt);
         var range=MountFit.Angles(edit.Type);
         if(MountFit.Adjustable(edit.Type))INote($"{range.Low}° to {range.High}° in {range.Step}° steps");
-        var span=IField("Foot span (%)",edit.Span*100);
-        var rows=IField("Rail spacing (%)",edit.RailGap*100);
+        var span=IField("Foot span (%)",MathF.Round(edit.Span*100,4));
+        var rows=IField("Rail spacing (%)",MathF.Round(edit.RailGap*100,4));
         var fw=IField("Base width (mm)",edit.FootWidth*1000);
         var fl=IField("Base length (mm)",edit.FootLength*1000);
         var bolt=edit.Drilled?IField("Bolt length (mm)",edit.Bolt*1000):null;

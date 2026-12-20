@@ -39,7 +39,15 @@ Right-drag to orbit, middle-drag to pan, and scroll to zoom. Delete or Backspace
 
 ![String statistics alongside a practice layout](docs/images/string-stats.png)
 
-These screenshots show the Windows edition. Linux and macOS use a new Avalonia desktop interface with software rendering. The editions share the project format, solar calculations, catalog, placement rules and cable model. Windows has additional tools for drawing and tracing custom roof outlines, detailed hardware previews, wire guides and in-app updates. The portable edition opens existing custom roofs and offers editable presets. Use GitHub Releases for portable updates.
+The screenshots above show the Windows edition.
+
+### Linux and macOS
+
+![Separate roofs in the portable desktop interface with Sydney sunlight at 15:00](docs/images/portable.png)
+
+The portable edition uses Avalonia and software rendering. It shares the Windows project format, solar calculations, catalog, placement rules and cable model. Open **Examples → Separate roofs** to try the Sydney layout shown here. Choose **Sun**, change the time, then select **Use clear sky**.
+
+Windows has additional tools for drawing and tracing custom roof outlines, detailed hardware previews, wire guides and in-app updates. The portable edition opens existing custom roofs and offers editable presets. Use GitHub Releases for portable updates.
 
 ## Data and limits
 
@@ -64,4 +72,4 @@ dotnet run --project SolarEditor.csproj -c Release
 dotnet run --project tests/NavigationChecks.csproj -c Release
 ```
 
-[MIT license](LICENSE) for the project code. Bundled libraries and data retain their own terms in the [third-party notices](NOTICE.txt) and [portable dependency notices](Portable/THIRD-PARTY.txt).
+[MIT license](LICENSE) for the project code. Bundled libraries and data retain their own terms in the [third-party notices](NOTICE.txt) and [portable dependency notices](https://github.com/Salutatorian/solar-editor/blob/main/Portable/THIRD-PARTY.txt). The portable archives include these dependency notices in `THIRD-PARTY.txt`.

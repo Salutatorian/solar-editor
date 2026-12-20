@@ -46,8 +46,8 @@ jobs:
             $name = if ($flavor -eq 'light') { 'SolarEditor-Light.exe' } else { 'SolarEditor.exe' }
             $zip = if ($flavor -eq 'light') { 'SolarEditor-Light.zip' } else { 'SolarEditor-Windows.zip' }
             Copy-Item -LiteralPath $binary -Destination (Join-Path dist $name)
-            Copy-Item -LiteralPath README.md,REFERENCES.md,MOUNT-FIT.md,ROOF-REFERENCES.md,COVERINGS.md,CLAMPS.md,NOTICE.txt,LICENSE -Destination $folder
-            Copy-Item -LiteralPath Catalog,Examples -Destination $folder -Recurse
+            Copy-Item -LiteralPath README.md,WINDOWS.md,CONTRIBUTING.md,REFERENCES.md,MOUNT-FIT.md,ROOF-REFERENCES.md,COVERINGS.md,CLAMPS.md,NOTICE.txt,LICENSE -Destination $folder
+            Copy-Item -LiteralPath Catalog,Examples,docs -Destination $folder -Recurse
             Compress-Archive -Path "$folder/*" -DestinationPath (Join-Path dist $zip)
           }
       - uses: actions/upload-artifact@v6
