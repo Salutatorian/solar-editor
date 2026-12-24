@@ -70,7 +70,8 @@ partial class Studio
         joined.Click+=(_,_)=>Update(joined.IsChecked==true);
         couplingPreview=mate=>Update(mate || (dragged==null && joined.IsChecked==true));
         Point last=default;
-        host.Loaded+=(_,_)=>Queue();
+        host.Loaded+=(_,_)=>{UiTheme.Changed+=Queue;Queue();};
+        host.Unloaded+=(_,_)=>UiTheme.Changed-=Queue;
         host.SizeChanged+=(_,_)=>Queue();
         host.IsVisibleChanged+=(_,_)=>Queue();
         host.MouseDown+=(_,e)=>{

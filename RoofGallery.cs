@@ -109,9 +109,9 @@ partial class Studio
         note.Margin=new(0,4,0,0);
         var specs=Text("",13,true);specs.Margin=new(0,9,0,0);specs.TextWrapping=TextWrapping.Wrap;
         DockIn(detail,note,Dock.Bottom);DockIn(detail,specs,Dock.Bottom);
-        var stage=new Grid{ClipToBounds=true,Cursor=Cursors.Hand,Background=Paint("#DEDEDE")};
+        var stage=new Grid{ClipToBounds=true,Cursor=Cursors.Hand,Background=UiTheme.Canvas};
         detail.Children.Add(stage);
-        var image=new Image{Name="RoofPreview",Stretch=Stretch.Fill,IsHitTestVisible=false,Margin=new(0,0,0,15)};
+        var image=new Image{Name="RoofPreview",Stretch=Stretch.Fill,IsHitTestVisible=false,Margin=new(0,0,0,30)};
         stage.Children.Add(image);
         var guide=Text("Drag to rotate   ·   Double-click to reset",12,false,Muted);
         guide.VerticalAlignment=VerticalAlignment.Bottom;guide.HorizontalAlignment=HorizontalAlignment.Center;

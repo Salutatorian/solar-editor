@@ -70,7 +70,7 @@ partial class Studio
     // Freeze cached pens once so hundreds of sites share the same resources.
     static Pen GuidePen(Brush color,double width,DashStyle? dash=null)
     {
-        var pen=new Pen(color,width);
+        var pen=new Pen(color.CloneCurrentValue(),width);
         if(dash!=null)pen.DashStyle=dash;
         pen.Freeze();
         return pen;

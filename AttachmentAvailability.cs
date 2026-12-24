@@ -8,7 +8,7 @@ partial class Studio
 {
     static void Strike(TextBlock label)
     {
-        label.Foreground=Paint("#757575");
+        label.Foreground=Muted;
         label.TextDecorations=TextDecorations.Strikethrough;
     }
     static void MarkBlocked(Control row,TextBlock label,string reason)

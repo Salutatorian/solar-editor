@@ -49,7 +49,10 @@ internal sealed class PortableApp : Application
     public override void Initialize()
     {
         Styles.Add(new FluentTheme());
-        RequestedThemeVariant=ThemeVariant.Light;
+        UiTheme.Initialize();
+        Styles.Add(new Style(s=>s.OfType<Window>()) {
+            Setters={new Setter(Window.BackgroundProperty,UiTheme.Surface),new Setter(Window.ForegroundProperty,UiTheme.Ink)}
+        });
         Styles.Add(new Style(s=>s.OfType<Button>()) {
             Setters={new Setter(Button.PaddingProperty,new Thickness(9,5)),new Setter(Button.FontSizeProperty,13d)}
         });

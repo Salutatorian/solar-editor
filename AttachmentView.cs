@@ -101,7 +101,9 @@ partial class Studio
         foreach(var option in options)option.SelectionChanged+=(_,_)=>Queue(true);
         context.Checked+=(_,_)=>{showAssembly=true;Queue(true);};
         context.Unchecked+=(_,_)=>{showAssembly=false;Queue(true);};
-        host.Loaded+=(_,_)=>Queue(true);
+        void PaletteChanged()=>Queue();
+        host.Loaded+=(_,_)=>{UiTheme.Changed+=PaletteChanged;Queue(true);};
+        host.Unloaded+=(_,_)=>UiTheme.Changed-=PaletteChanged;
         host.IsVisibleChanged+=(_,_)=>Queue(true);
         host.SizeChanged+=(_,_)=>{Fit(true);Queue();};
         host.MouseDown+=(_,e)=>{

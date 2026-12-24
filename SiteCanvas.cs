@@ -87,7 +87,8 @@ sealed class SiteCanvas : FrameworkElement
     public SiteCanvas()
     {
         Focusable=true;ClipToBounds=true;
-        Unloaded+=(_,_)=>Cancel();
+        Loaded+=(_,_)=>UiTheme.Changed+=InvalidateVisual;
+        Unloaded+=(_,_)=>{UiTheme.Changed-=InvalidateVisual;Cancel();};
     }
     public void SetRoofs(IReadOnlyList<Roof> roofs,int selectedId)
     {
@@ -260,32 +261,39 @@ sealed class SiteCanvas : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         double w=ActualWidth,h=ActualHeight;
-        dc.DrawRectangle(Brushes.White,null,new Rect(0,0,w,h));
+        var canvas=UiTheme.Dark?UiTheme.Canvas:UiTheme.Surface;
+        dc.DrawRectangle(canvas,null,new Rect(0,0,w,h));
         double grid=1;
         while(grid*scale<17)grid*=2;
         while(grid*scale>80 && grid>.25)grid*=.5;
         var origin=Screen(default);
         double step=scale*grid;
-        var minor=new Pen(Gray(234),1);var axis=new Pen(Gray(181),1);
+        var minor=new Pen(UiTheme.Dark?Gray(52):Gray(234),1);
+        var axis=new Pen(UiTheme.Dark?Gray(123):Gray(181),1);
         for(double x=origin.X%step;x<w;x+=step)
             dc.DrawLine(Math.Abs(x-origin.X)<.01?axis:minor,new(x,0),new(x,h));
         for(double y=origin.Y%step;y<h;y+=step)
             dc.DrawLine(Math.Abs(y-origin.Y)<.01?axis:minor,new(0,y),new(w,y));
-        void Caption(string value,Point at,bool dark=false)
+        void Caption(string value,Point at,bool inverted=false)
         {
             var text=new FormattedText(value,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,Font,
-                12,dark?Brushes.White:Brushes.Black,VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                12,inverted?canvas:UiTheme.Ink,VisualTreeHelper.GetDpi(this).PixelsPerDip);
             var top=at-new Vec(text.Width/2,text.Height/2);
-            dc.DrawRoundedRectangle(dark?Brushes.Black:Brushes.White,null,new(top.X-4,top.Y-1,text.Width+8,text.Height+2),2,2);
+            dc.DrawRoundedRectangle(inverted?UiTheme.Ink:canvas,null,new(top.X-4,top.Y-1,text.Width+8,text.Height+2),2,2);
             dc.DrawText(text,top);
         }
+        var roofFill=UiTheme.Dark?UiTheme.Rule:Gray(223);
+        var selectionFill=UiTheme.Dark?Gray(96):Gray(183);
+        var roofEdge=UiTheme.Dark?UiTheme.Muted:Gray(99);
+        var creaseColor=UiTheme.Dark?UiTheme.Muted:Gray(136);
+        var selectedCrease=UiTheme.Dark?UiTheme.Ink:Gray(66);
         void Draw(Section s,bool active)
         {
             var pt=Screen(s==drag?preview:s.Origin);
             dc.PushTransform(new MatrixTransform(scale,0,0,scale,pt.X,pt.Y));
-            var outline=new Pen(active?Brushes.Black:Gray(99),(active?2.2:1.2)/scale){LineJoin=PenLineJoin.Round};
-            dc.DrawGeometry(active?Gray(183):Gray(223),outline,s.Hull);
-            var crease=new Pen(active?Gray(66):Gray(136),1/scale);
+            var outline=new Pen(active?UiTheme.Ink:roofEdge,(active?2.2:1.2)/scale){LineJoin=PenLineJoin.Round};
+            dc.DrawGeometry(active?selectionFill:roofFill,outline,s.Hull);
+            var crease=new Pen(active?selectedCrease:creaseColor,1/scale);
             if(s.Valley)crease.DashStyle=DashStyles.Dash;
             foreach(var (a,b) in s.Creases)dc.DrawLine(crease,(Point)a,(Point)b);
             dc.Pop();
@@ -294,7 +302,7 @@ sealed class SiteCanvas : FrameworkElement
         foreach(var s in sections)if(s.Id!=selected)Draw(s,false);
         foreach(var s in sections)if(s.Id==selected)Draw(s,true);
         Caption("N",new(w-24,16));
-        var north=new Pen(Brushes.Black,1.7);
+        var north=new Pen(UiTheme.Ink,1.7);
         dc.DrawLine(north,new(w-24,26),new(w-24,45));
         dc.DrawLine(north,new(w-24,26),new(w-29,34));
         dc.DrawLine(north,new(w-24,26),new(w-19,34));

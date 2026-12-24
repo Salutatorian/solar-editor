@@ -64,7 +64,7 @@ partial class Studio
     {
         if(Active==null)return;
         var ids=project.Units.Where(u=>u.RoofId==roofId).Select(u=>u.Id).ToHashSet();
-        if(ids.Count>0 && MessageBox.Show(this,$"Remove this structure, its {ids.Count} units and attached cables?","Remove structure",
+        if(ids.Count>0 && UiTheme.Ask(this,$"Remove this structure, its {ids.Count} units and attached cables?","Remove structure",
             MessageBoxButton.OKCancel)!=MessageBoxResult.OK)return;
         Edit(()=>{
             project.Cables.RemoveAll(c=>ids.Contains(c.Positive)||ids.Contains(c.Negative)||c.Via.Any(pt=>pt.RoofId==roofId));

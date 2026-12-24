@@ -87,18 +87,23 @@ internal sealed partial class PortableWindow
         public readonly List<(Point From,Point To)> Lines=[];
         public readonly List<(Point Position,bool Plus,ClampSite? Site)> Dots=[];
         public (Point Position,string Label)? Hover;
-        static readonly Pen rail=new(Brushes.White,1.5),edge=new(Brushes.Black);
+        static readonly Pen rail=new(Brushes.White,1.5),edge=new(UiTheme.Ink);
         static FormattedText Caption(string text)=>new(text,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,
-            Typeface.Default,12,Brushes.Black);
-        static readonly FormattedText plus=Caption("+"),minus=Caption("−");
+            Typeface.Default,12,UiTheme.Ink);
+        FormattedText plus=Caption("+"),minus=Caption("−");
         readonly Dictionary<string,FormattedText> labels=[];
+        public void ThemeChanged()
+        {
+            plus=Caption("+");minus=Caption("−");labels.Clear();
+            InvalidateVisual();
+        }
         public override void Render(DrawingContext dc)
         {
             foreach(var (start,end) in Lines)dc.DrawLine(rail,start,end);
             foreach(var (p,positive,_) in Dots)
             {
                 var sign=positive?plus:minus;
-                dc.DrawEllipse(Brushes.White,edge,p,8,8);
+                dc.DrawEllipse(UiTheme.Surface,edge,p,8,8);
                 dc.DrawText(sign,new Point(p.X-sign.Width/2,p.Y-sign.Height/2));
             }
             if(Hover is not { } hover)return;
@@ -107,7 +112,7 @@ internal sealed partial class PortableWindow
             double w=text.Width+12,h=text.Height+6;
             double x=at.X+12+w<Bounds.Width?at.X+12:Math.Max(0,at.X-12-w);
             double y=Math.Clamp(at.Y-h/2,0,Math.Max(0,Bounds.Height-h));
-            dc.DrawRectangle(Brushes.White,edge,new Rect(x,y,w,h),3,3);
+            dc.DrawRectangle(UiTheme.Surface,edge,new Rect(x,y,w,h),3,3);
             dc.DrawText(text,new Point(x+6,y+3));
         }
     }

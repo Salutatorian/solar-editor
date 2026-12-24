@@ -20,8 +20,9 @@ internal sealed partial class PortableWindow:Window
     readonly ScrollViewer scroll;
     readonly Image view=new(){Stretch=Stretch.Fill};
     readonly Canvas overlay=new(){IsHitTestVisible=false,ClipToBounds=true};
-    readonly Grid viewport=new(){ClipToBounds=true,Background=Brushes.Gainsboro,Focusable=true};
-    readonly TextBlock status=new(){Margin=new Thickness(9,6),FontSize=13,TextTrimming=TextTrimming.CharacterEllipsis};
+    readonly Grid viewport=new(){ClipToBounds=true,Background=UiTheme.Canvas,Focusable=true};
+    readonly TextBlock status=new(){Margin=new Thickness(9,6),FontSize=13,Foreground=UiTheme.Muted,TextTrimming=TextTrimming.CharacterEllipsis};
+    readonly Button theme=new(){Content=UiTheme.ToggleText,FontSize=12,Margin=new Thickness(4,1),Padding=new Thickness(8,3)};
     readonly Dictionary<Tool,Button> buttons=[];
     readonly Stack<string> undo=[],redo=[];
     readonly SoftwareRenderer renderer=new();
@@ -47,7 +48,7 @@ internal sealed partial class PortableWindow:Window
     {
         Width=1220;Height=810;MinWidth=800;MinHeight=550;
         WindowStartupLocation=WindowStartupLocation.CenterScreen;
-        var frame=new DockPanel();
+        var frame=new DockPanel{Background=UiTheme.Surface};
         var bar=new WrapPanel{Margin=new Thickness(4)};
         Button ActionButton(string name,Action command)
         {
@@ -79,11 +80,14 @@ internal sealed partial class PortableWindow:Window
         ActionButton("Shadows",()=>{shadows=!shadows;Queue();});
         ActionButton("Cutaway",()=>{hidden=!hidden;Refresh();});
         ActionButton("Fly",ToggleFly);
-        DockPanel.SetDock(bar,Dock.Top);frame.Children.Add(bar);
-        var bottom=UpdateBar();
+        var top=new Border{Child=bar,BorderBrush=UiTheme.Rule,BorderThickness=new Thickness(0,0,0,1)};
+        DockPanel.SetDock(top,Dock.Top);frame.Children.Add(top);
+        var bottom=new Border{Child=UpdateBar(),BorderBrush=UiTheme.Rule,BorderThickness=new Thickness(0,1,0,0)};
         DockPanel.SetDock(bottom,Dock.Bottom);frame.Children.Add(bottom);
         scroll=new ScrollViewer{Content=inspector,Width=314,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
-        DockPanel.SetDock(scroll,Dock.Right);frame.Children.Add(scroll);
+        scroll.Background=UiTheme.Paper;
+        var sidebar=new Border{Child=scroll,BorderBrush=UiTheme.Rule,BorderThickness=new Thickness(1,0,0,0)};
+        DockPanel.SetDock(sidebar,Dock.Right);frame.Children.Add(sidebar);
         viewport.Children.Add(view);viewport.Children.Add(guideLayer);viewport.Children.Add(overlay);frame.Children.Add(viewport);
         Content=frame;
         viewport.SizeChanged+=(_,_)=>Queue(true);
@@ -95,7 +99,15 @@ internal sealed partial class PortableWindow:Window
             e.Cancel=true;
             if(await CanLeave()){closing=true;Close();}
         };
-        Closed+=(_,_)=>{settle.Stop();flyTimer.Stop();bitmap?.Dispose();bitmap=null;};
+        UiTheme.Changed+=ThemeChanged;
+        Closed+=(_,_)=>{UiTheme.Changed-=ThemeChanged;settle.Stop();flyTimer.Stop();bitmap?.Dispose();bitmap=null;};
+    }
+
+    void ThemeChanged()
+    {
+        theme.Content=UiTheme.ToggleText;
+        guideLayer.ThemeChanged();
+        Queue();
     }
 
     Control UpdateBar()
@@ -103,7 +115,9 @@ internal sealed partial class PortableWindow:Window
         var bar=new DockPanel();
         var updates=new Button{Content="Updates…",FontSize=12,Margin=new Thickness(4,1,6,1),Padding=new Thickness(8,3)};
         DockPanel.SetDock(updates,Dock.Right);
-        bar.Children.Add(updates);bar.Children.Add(status);
+        theme.Click+=(_,_)=>UiTheme.Toggle();
+        DockPanel.SetDock(theme,Dock.Right);
+        bar.Children.Add(updates);bar.Children.Add(theme);bar.Children.Add(status);
         // The smoke runner creates a real window. It must neither read the
         // user's preference nor start a network request.
         if(Application.Current is not PortableApp ||
@@ -415,6 +429,18 @@ internal sealed partial class PortableWindow:Window
         }
         var dialog=equipment.ShowDialog(this);
         await Task.Delay(160);
+        // Exercise the shared switch while the main editor is behind Equipment.
+        // A theme change must preserve the inspector and any text the user typed.
+        var firstField=inspector.Children[0];
+        foreach(bool dark in new[]{false,true})
+        {
+            UiTheme.Toggle();
+            var expected=dark?Avalonia.Styling.ThemeVariant.Dark:Avalonia.Styling.ThemeVariant.Light;
+            if(UiTheme.Dark!=dark || ActualThemeVariant!=expected || equipment.ActualThemeVariant!=expected ||
+               !Equals(theme.Content,UiTheme.ToggleText) || inspector.Children[0]!=firstField ||
+               viewport.Background!=UiTheme.Canvas || UiTheme.Canvas.Color!=Color.Parse(dark?"#202226":"#DEDEDE"))
+                throw new Exception("The theme did not update both open windows in place.");
+        }
         await equipment.VerifyBoard();
         equipment.Close();
         await dialog;

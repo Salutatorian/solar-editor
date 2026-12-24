@@ -38,7 +38,9 @@ sealed partial class RoofPlan : FrameworkElement
     bool moved,pan;
     WPoint? cursor;
     WPoint last;
-    static readonly Brush ink=Brushes.Black, soft=Brushes.DimGray;
+    static SolidColorBrush ink=>UiTheme.Ink;
+    static SolidColorBrush soft=>UiTheme.Muted;
+    static SolidColorBrush sheet=>UiTheme.Dark?UiTheme.Canvas:UiTheme.Surface;
     static readonly Typeface font=new("Segoe UI");
 
     internal RoofPlan()
@@ -46,6 +48,8 @@ sealed partial class RoofPlan : FrameworkElement
         Focusable=true;
         ClipToBounds=true;
         Cursor=Cursors.Cross;
+        Loaded+=(_,_)=>UiTheme.Changed+=InvalidateVisual;
+        Unloaded+=(_,_)=>UiTheme.Changed-=InvalidateVisual;
     }
     WPoint Screen(PlanPoint p)=>new(ActualWidth/2+(p.X-center.X)*scale,ActualHeight/2+(p.Y-center.Y)*scale);
     WPoint World(WPoint p)=>new((p.X-ActualWidth/2)/scale+center.X,(p.Y-ActualHeight/2)/scale+center.Y);
@@ -174,14 +178,19 @@ sealed partial class RoofPlan : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         var w=ActualWidth;var h=ActualHeight;
-        dc.DrawRectangle(Brushes.White,null,new Rect(0,0,w,h));
+        dc.DrawRectangle(sheet,null,new Rect(0,0,w,h));
         DrawTrace(dc);
         double grid=1;
         while(scale*grid<27)grid*=2;
         while(scale*grid>94)grid/=2;
         var origin=Screen(new(0,0));
-        var minor=new Pen(new SolidColorBrush(Color.FromArgb(HasTrace?(byte)40:(byte)22,0,0,0)),1);
-        var axis=new Pen(Brushes.Silver,1);
+        bool tracing=HasTrace && !traceHidden;
+        SolidColorBrush Tint(byte alpha)=>new(Color.FromArgb(alpha,ink.Color.R,ink.Color.G,ink.Color.B));
+        var minor=new Pen(Tint(tracing?(byte)40:(byte)22),1);
+        var axis=new Pen(Tint(tracing?(byte)124:(byte)92),1);
+        var contextFill=Tint(25);
+        // A contrasting keyline keeps fine strokes visible on light and dark parts of a plan.
+        var backing=tracing?new Pen(sheet,4){LineJoin=PenLineJoin.Round}:null;
         double step=scale*grid;
         for(double i=origin.X%step;i<w;i+=step)
             dc.DrawLine(Math.Abs(i-origin.X)<.01?axis:minor,new(i,0),new(i,h));
@@ -192,7 +201,7 @@ sealed partial class RoofPlan : FrameworkElement
             var line=new FormattedText(text,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,font,
                 12,color,VisualTreeHelper.GetDpi(this).PixelsPerDip);
             var top=pt-new System.Windows.Vector(line.Width*.5,line.Height*.5);
-            dc.DrawRectangle(Brushes.White,null,new(top.X-3,top.Y-1,line.Width+6,line.Height+2));
+            dc.DrawRectangle(sheet,null,new(top.X-3,top.Y-1,line.Width+6,line.Height+2));
             dc.DrawText(line,top);
         }
         foreach(var (id,corners) in ContextRoofs)
@@ -204,7 +213,8 @@ sealed partial class RoofPlan : FrameworkElement
                 shape.BeginFigure(Screen(corners[0]),true,true);
                 shape.PolyLineTo(corners.Skip(1).Select(Screen).ToArray(),true,false);
             }
-            dc.DrawGeometry(new SolidColorBrush(Color.FromArgb(28,0,0,0)),new(soft,1.3),background);
+            if(backing!=null)dc.DrawGeometry(null,backing,background);
+            dc.DrawGeometry(contextFill,new(soft,1.3),background);
             Caption($"Roof {id}",Screen(new(corners.Average(p=>p.X),corners.Average(p=>p.Y))),soft);
         }
         if(Corners.Count>0)
@@ -215,7 +225,8 @@ sealed partial class RoofPlan : FrameworkElement
                 path.BeginFigure(Screen(Corners[0]),Closed,Closed);
                 path.PolyLineTo(Corners.Skip(1).Select(Screen).ToArray(),true,false);
             }
-            dc.DrawGeometry(Closed?new SolidColorBrush(Color.FromArgb(50,76,76,76)):null,new(ink,2),outline);
+            if(backing!=null)dc.DrawGeometry(null,backing,outline);
+            dc.DrawGeometry(Closed?Tint(39):null,new(ink,2),outline);
             if(Ridge>0 && Corners.Count>=3)
             {
                 var minX=Corners.Min(p=>p.X);var minY=Corners.Min(p=>p.Y);
@@ -228,8 +239,10 @@ sealed partial class RoofPlan : FrameworkElement
                     region.PolyLineTo(Corners.Skip(1).Select(Screen).ToArray(),true,false);
                 }
                 dc.PushClip(area);
-                dc.DrawLine(new Pen(ink,2){DashStyle=DashStyles.Dash},
-                    Screen(Ridge==1?new(minX,py):new(px,minY)),Screen(Ridge==1?new(maxX,py):new(px,maxY)));
+                var a=Screen(Ridge==1?new(minX,py):new(px,minY));
+                var b=Screen(Ridge==1?new(maxX,py):new(px,maxY));
+                if(backing!=null)dc.DrawLine(backing,a,b);
+                dc.DrawLine(new Pen(ink,2){DashStyle=DashStyles.Dash},a,b);
                 dc.Pop();
             }
             void Dimension(WPoint a,WPoint b)
@@ -246,17 +259,20 @@ sealed partial class RoofPlan : FrameworkElement
             {
                 var from=Screen(Corners[^1]);
                 var toward=VertexAt(mouse)==0?Screen(Corners[0]):Screen(Position(mouse));
+                if(backing!=null)dc.DrawLine(backing,from,toward);
                 dc.DrawLine(new(soft,1.5){DashStyle=DashStyles.Dash},from,toward);
                 Dimension(from,toward);
             }
             for(int i=0;i<Corners.Count;i++)
             {
                 var p=Screen(Corners[i]);
-                dc.DrawEllipse(i==Selected?ink:Brushes.White,new(ink,1.5),p,5,5);
+                if(backing!=null)dc.DrawEllipse(null,backing,p,5,5);
+                dc.DrawEllipse(i==Selected?ink:sheet,new(ink,1.5),p,5,5);
                 if(i==0 && !Closed)dc.DrawEllipse(null,new(ink,1),p,9,9);
             }
         }
         Caption($"Grid   {grid:0.###} m",new(50,h-17),soft);
+        DrawTraceGuide(dc);
     }
 }
 

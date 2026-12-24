@@ -223,7 +223,7 @@ sealed partial class BoardWindow
 #else
         var scale=Math.Min(1,(session.Active?740:1600)/WorldWidth);
         int w=Math.Max(2,(int)(WorldWidth*scale)),h=Math.Max(2,(int)(WorldHeight*scale));
-        buffer=renderer.Draw(cached,new Project{Camera=session.Camera},w,h,false,buffer);
+        buffer=renderer.Draw(cached,new Project{Camera=session.Camera},w,h,false,buffer,board:true);
         if(pixels?.PixelSize!=new PixelSize(w,h))
         {
             var previous=pixels;

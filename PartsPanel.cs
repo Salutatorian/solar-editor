@@ -25,7 +25,7 @@ partial class Studio
         {
             TextWrapping = TextWrapping.Wrap,
             FontSize = 12,
-            Foreground = Brushes.DimGray,
+            Foreground = Muted,
             Margin = new Thickness(0, 3, 0, 6)
         };
         Add(modelInfo);
@@ -185,7 +185,7 @@ partial class Studio
             var panels=PersonalPanels();
             var item=spec with {Name=make+" "+model,Brand=make,Source="Personal"};
             if(panels.Any(m=>m.Name.Equals(item.Name,StringComparison.OrdinalIgnoreCase)) &&
-                MessageBox.Show(dialog,"Replace this custom model?","Custom panel",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+                UiTheme.Ask(dialog,"Replace this custom model?","Custom panel",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
             panels.RemoveAll(m=>m.Name.Equals(item.Name,StringComparison.OrdinalIgnoreCase));
             panels.Add(item);
             Project.AtomicSave(PersonalFile,System.Text.Json.JsonSerializer.Serialize(panels));
@@ -206,7 +206,7 @@ partial class Studio
             Width = Math.Min(880, SystemParameters.WorkArea.Width * .94),
             Height = Math.Min(650, SystemParameters.WorkArea.Height * .92),
             MinWidth = 610, MinHeight = 420, ShowInTaskbar = false,
-            Background = Brushes.White, Content = frame, FontFamily = FontFamily, FontSize = 13
+            Background = White, Foreground = Ink, Content = frame, FontFamily = FontFamily, FontSize = 13
         };
         var header = new StackPanel();
         DockPanel.SetDock(header, Dock.Top);
@@ -217,7 +217,7 @@ partial class Studio
         });
         header.Children.Add(new TextBlock
         {
-            Text = "Search by brand, model or rated watts", Foreground = Brushes.DimGray,
+            Text = "Search by brand, model or rated watts", Foreground = Muted,
             Margin = new Thickness(0, 10, 0, 4)
         });
 
@@ -246,7 +246,7 @@ partial class Studio
         var sources=Choice(["All sources","Manufacturer sheets","SAM / CEC","Personal","SunWatts brands","Listed lead lengths","Rear drawings","Layout + leads + polarity"],0);
         sources.Width=181;sources.Margin=new(0,0,15,0);
         DockPanel.SetDock(sources,Dock.Left);info.Children.Add(sources);
-        var count = new TextBlock { Foreground = Brushes.DimGray };
+        var count = new TextBlock { Foreground = Muted };
         info.Children.Add(count);
         header.Children.Add(info);
 
@@ -255,8 +255,8 @@ partial class Studio
             IsReadOnly = true, AutoGenerateColumns = false, CanUserAddRows = false,
             CanUserResizeRows = false, SelectionMode = DataGridSelectionMode.Single,
             HeadersVisibility = DataGridHeadersVisibility.Column, GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
-            HorizontalGridLinesBrush = Brushes.WhiteSmoke, Background = Brushes.White,
-            BorderBrush = Brushes.Gainsboro, RowHeight = 30, ColumnHeaderHeight = 32
+            HorizontalGridLinesBrush = Rule, Background = White, Foreground = Ink,
+            BorderBrush = Rule, RowHeight = 30, ColumnHeaderHeight = 32
         };
         void Column(string title, string field, double width, string? format = null)
         {
@@ -272,7 +272,7 @@ partial class Studio
         Column("Vmp (V)", nameof(Module.Volts), 74);
         Column("Width (m)", nameof(Module.Width), 85, "{0:0.####}");
         Column("Length (m)", nameof(Module.Height), 91, "{0:0.####}");
-        Column("Rear", nameof(Module.RearStatus), 96);
+        Column("Rear", nameof(Module.RearStatus), 109);
         Column("Technology", nameof(Module.Tech), 112);
 
         var footer = new DockPanel { Margin = new Thickness(0, 14, 0, 0), MinHeight = 50 };

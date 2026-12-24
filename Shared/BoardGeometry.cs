@@ -8,7 +8,9 @@ partial class Scene
         int first=Vertices.Count;
         var m=board.Mount;
         var x=Vector3.UnitX;var z=Vector3.UnitZ;
-        Box(-z*.01f,x,Up,z,m.Width,m.Height,.02f,new(.76f));
+        // Only the editor work surface follows the UI palette. In the site
+        // view the mounted board retains its real material in both themes.
+        Box(-z*.01f,x,Up,z,m.Width,m.Height,.02f,new(site==null && UiTheme.Dark?.37f:.76f));
         foreach(int side in new[]{-1,1})
         foreach(int rise in new[]{-1,1})
         {

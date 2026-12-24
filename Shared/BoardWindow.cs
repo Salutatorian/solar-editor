@@ -25,7 +25,7 @@ namespace SolarEditor;
 sealed partial class BoardWindow:Window
 {
     readonly BoardSession session;
-    readonly Grid stage=new(){Background=Brushes.Gainsboro,ClipToBounds=true,Focusable=true};
+    readonly Grid stage=new(){Background=UiTheme.Canvas,ClipToBounds=true,Focusable=true};
     readonly Canvas marks=new(){IsHitTestVisible=false,ClipToBounds=true};
     readonly Image viewport=new(){Stretch=Stretch.Fill};
     readonly StackPanel pane=new(){Margin=new Thickness(12,9,12,12)};
@@ -67,10 +67,10 @@ sealed partial class BoardWindow:Window
 #else
         Width=1260;Height=810;
 #endif
-        Title="Equipment  ·  "+project.Name+"    —    Close to apply to the project";Background=Brushes.White;FontSize=13;
+        Title="Equipment  ·  "+project.Name+"    —    Close to apply to the project";Background=UiTheme.Surface;Foreground=UiTheme.Ink;FontSize=13;
         MinWidth=860;MinHeight=550;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         session=new(project,roofId);
-        var body=new DockPanel{Background=Brushes.White};
+        var body=new DockPanel{Background=UiTheme.Surface};
         var bar=new WrapPanel{Margin=new Thickness(4)};
         void Top(string label,Action action)=>bar.Children.Add(ButtonFor(label,action));
         Top("Board",()=>{powerPage=false;boardPage=true;library=null;Refresh(false);});
@@ -95,12 +95,23 @@ sealed partial class BoardWindow:Window
         Top("Close-up",()=>{session.Fit(true);Queue();});
         Top("Apply",()=>Finish(false));Top("Discard",()=>{discard=true;Close();});
         DockPanel.SetDock(bar,Dock.Top);body.Children.Add(bar);
-        DockPanel.SetDock(status,Dock.Bottom);body.Children.Add(status);
-        scroll.Content=pane;scroll.Background=Brushes.WhiteSmoke;
+        var bottom=new DockPanel();
+        var theme=ButtonFor(UiTheme.ToggleText,UiTheme.Toggle);
+        theme.Padding=new Thickness(7,2,7,2);theme.Margin=new Thickness(6,2,6,2);
+        DockPanel.SetDock(theme,Dock.Right);bottom.Children.Add(theme);bottom.Children.Add(status);
+        DockPanel.SetDock(bottom,Dock.Bottom);body.Children.Add(bottom);
+        void PaletteChanged()
+        {
+            theme.Content=UiTheme.ToggleText;
+            cached=null;Queue();
+        }
+        UiTheme.Changed+=PaletteChanged;
+        scroll.Content=pane;scroll.Background=UiTheme.Paper;
         DockPanel.SetDock(scroll,Dock.Right);body.Children.Add(scroll);
         stage.Children.Add(viewport);stage.Children.Add(marks);
         body.Children.Add(stage);Content=body;
         Closed+=(_,_)=>{
+            UiTheme.Changed-=PaletteChanged;
             closed=true;PauseTime();lidTimer.Stop();
 #if !WINDOWS
             pixels?.Dispose();
@@ -180,7 +191,7 @@ sealed partial class BoardWindow:Window
         row.Children.Add(ButtonFor(left,a));row.Children.Add(end);pane.Children.Add(row);
     }
     static TextBlock Caption(string label,bool strong=false)=>new(){Text=label,TextWrapping=TextWrapping.Wrap,
-        Foreground=strong?Brushes.Black:Brushes.DimGray,FontSize=strong?14:12.5,FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,
+        Foreground=strong?UiTheme.Ink:UiTheme.Muted,FontSize=strong?14:12.5,FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,
         Margin=new Thickness(2,strong?9:4,2,5)};
     void Heading(string text)=>pane.Children.Add(Caption(text,true));
     void Note(string text)=>pane.Children.Add(Caption(text));

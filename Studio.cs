@@ -11,7 +11,7 @@ namespace SolarEditor;
 
 record Preferences(bool Grid=true,bool Quality=true,bool Snap=true,List<string>? Recent=null,
     bool StartInFlight=false, float RotateSensitivity=1f, float PanSensitivity=1f,
-    float ZoomSensitivity=1f, float LookSensitivity=1f, float FlySpeed=1f, bool Shadows=true)
+    float ZoomSensitivity=1f, float LookSensitivity=1f, float FlySpeed=1f, bool Shadows=true, bool DarkMode=true)
 {
     public const float MaxSensitivity=4f, MaxFlySpeed=8f;
 
@@ -32,8 +32,8 @@ enum Tool { Site, Mounts, Panels, Wiring, Sun, Stats }
 
 partial class Studio : Window
 {
-    static readonly Brush Ink=Paint("#161616"), Muted=Paint("#555555"), Rule=Paint("#CCCCCC"),
-        Accent=Paint("#424242"), Paper=Paint("#F2F2F2"), White=Brushes.White;
+    static readonly Brush Ink=UiTheme.Ink, Muted=UiTheme.Muted, Rule=UiTheme.Rule,
+        Accent=UiTheme.Accent, Paper=UiTheme.Paper, White=UiTheme.Surface;
     static Brush Paint(string hex)=>new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
     static readonly string Data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SolarEditor");
     static readonly string Config=Path.Combine(Data,"settings.json");
@@ -99,6 +99,7 @@ partial class Studio : Window
             try { prefs=JsonSerializer.Deserialize<Preferences>(File.ReadAllText(Config))?.Normalized() ?? new(); }
             catch(Exception ex) when(ex is JsonException or IOException or UnauthorizedAccessException) { prefs=new(); }
         }
+        UiTheme.Apply(prefs.DarkMode);
         Width=Math.Min(1460,SystemParameters.WorkArea.Width*.94);
         Height=Math.Min(920,SystemParameters.WorkArea.Height*.94);
         MinWidth=920; MinHeight=590;
@@ -131,7 +132,8 @@ partial class Studio : Window
     Button Btn(string label,Action click,bool primary=false)
     {
         var button=new Button{Content=label,FontSize=12.5,FontWeight=primary?FontWeights.SemiBold:FontWeights.Normal,
-            Foreground=Ink,MinHeight=26,Padding=new(6,3,6,3),Margin=new(2,2,2,2),VerticalAlignment=VerticalAlignment.Center};
+            Foreground=Ink,MinHeight=26,Padding=new(6,3,6,3),Margin=new(2,2,2,2),VerticalAlignment=VerticalAlignment.Center,
+            HorizontalAlignment=HorizontalAlignment.Stretch,HorizontalContentAlignment=HorizontalAlignment.Center};
         button.Click+=(_,_)=>Attempt(click);
         return button;
     }
@@ -220,7 +222,7 @@ partial class Studio : Window
     {
         LeaveFlight();
         if(!dirty)return true;
-        var answer=MessageBox.Show(this,$"Save changes to {project.Name}?","Solar Editor",MessageBoxButton.YesNoCancel);
+        var answer=UiTheme.Ask(this,$"Save changes to {project.Name}?","Solar Editor",MessageBoxButton.YesNoCancel);
         return answer==MessageBoxResult.No || (answer==MessageBoxResult.Yes && Save());
     }
     bool Save(bool copy=false)
@@ -241,7 +243,7 @@ partial class Studio : Window
             path=file;dirty=false;Remember(file);UpdateTitle();Notice("Saved   ·   "+file);
             return true;
         }
-        catch(Exception e){MessageBox.Show(this,e.Message,"Could not save project");return false;}
+        catch(Exception e){UiTheme.Ask(this,e.Message,"Could not save project");return false;}
     }
     void Open()
     {
@@ -281,13 +283,14 @@ partial class Studio : Window
         };
         var page=new DockPanel { Margin=new(18,14,18,16) };
         var body=new StackPanel();
-        body.Children.Add(Text("Viewport",15,true));
+        body.Children.Add(Text("Appearance and viewport",15,true));
         CheckBox Setting(string name,bool value)
         {
             var check=new CheckBox { Content=name, IsChecked=value, Margin=new(0,7,0,0) };
             body.Children.Add(check);
             return check;
         }
+        var dark=Setting("Dark mode",UiTheme.Dark);
         var grid=Setting("Show one-metre ground grid",prefs.Grid);
         var snap=Setting("Snap to 5 cm grid while holding Ctrl",prefs.Snap);
         var quality=Setting("High quality edges and reflections",prefs.Quality);
@@ -349,7 +352,7 @@ partial class Studio : Window
             var previous=prefs;
             prefs=(previous with
             {
-                Grid=grid.IsChecked==true, Snap=snap.IsChecked==true, Quality=quality.IsChecked==true,Shadows=shadows.IsChecked==true,
+                DarkMode=dark.IsChecked==true, Grid=grid.IsChecked==true, Snap=snap.IsChecked==true, Quality=quality.IsChecked==true,Shadows=shadows.IsChecked==true,
                 StartInFlight=mode.SelectedIndex==1, RotateSensitivity=(float)rotate.Value,
                 PanSensitivity=(float)pan.Value, ZoomSensitivity=(float)zoom.Value,
                 LookSensitivity=(float)look.Value, FlySpeed=(float)speed.Value
@@ -358,10 +361,11 @@ partial class Studio : Window
             catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
             {
                 prefs=previous;
-                MessageBox.Show(dialog,ex.Message,"Could not save settings",MessageBoxButton.OK,MessageBoxImage.Error);
+                UiTheme.Ask(dialog,ex.Message,"Could not save settings",MessageBoxButton.OK,MessageBoxImage.Error);
                 return;
             }
             dialog.Close();
+            if(previous.DarkMode!=prefs.DarkMode)UiTheme.Apply(prefs.DarkMode);
             if(previous.StartInFlight!=prefs.StartInFlight) ApplyNavigationSettings(prefs.StartInFlight);
             Rebuild();
         },true);
@@ -425,11 +429,23 @@ partial class Studio : Window
             Command(recent,Path.GetFileName(file).Replace("_","__"),()=>LoadProject(file)).ToolTip=file;
         recent.IsEnabled=recent.Items.Count>0;
     }
+    // Fluent adds ten units on every side of each top-level menu header.
+    // Keep the command bar compact while letting larger text size it naturally.
+    sealed class MenuHeading : MenuItem
+    {
+        public override void OnApplyTemplate()
+        {
+            base.OnApplyTemplate();
+            if(GetTemplateChild("HeaderPresenter") is ContentPresenter header &&
+               VisualTreeHelper.GetParent(header) is Grid row && row.Margin==new Thickness(10))
+                row.Margin=new Thickness(0);
+        }
+    }
     void LayoutEditor()
     {
         var page=new DockPanel{Background=Paper};
         var menus=new Menu{Background=White,Padding=new(2),FontSize=12.5};
-        var file=new MenuItem{Header="_File"};
+        var file=new MenuHeading{Header="_File"};
         Command(file,"_New",NewProject,"Ctrl+N");
         Command(file,"_Open…",Open,"Ctrl+O");file.Items.Add(recent);UpdateRecent();
         var samples=new MenuItem{Header="_Examples"};
@@ -439,7 +455,7 @@ partial class Studio : Window
         Command(file,"_Save",()=>Save(),"Ctrl+S");Command(file,"Save _as…",()=>Save(true),"Ctrl+Shift+S");
         file.Items.Add(new Separator());Command(file,"E_xit",Close,"Alt+F4");
         menus.Items.Add(file);
-        var edit=new MenuItem{Header="_Edit"};
+        var edit=new MenuHeading{Header="_Edit"};
         back=Command(edit,"Undo",()=>History(false),"Ctrl+Z");
         forward=Command(edit,"Redo",()=>History(true),"Ctrl+Y");
         Command(edit,"Duplicate",Duplicate,"Ctrl+D");
@@ -447,12 +463,19 @@ partial class Studio : Window
         Command(edit,"Rotate panel",RotateUnit,"R");
         Command(edit,"Delete selected",DeleteSelected,"Backspace / Del");
         edit.Items.Add(new Separator());Command(edit,"Settings…",Settings);menus.Items.Add(edit);
-        var view=new MenuItem{Header="_View"};
+        var view=new MenuHeading{Header="_View"};
         Command(view,"Fit all",()=>FocusSite(true));Command(view,"Focus selection",()=>FocusSite(false),"F");
         Command(view,"Top",TopView);Command(view,"Front",FrontView);
         Command(view,"Face on",()=>{if(Active!=null)FaceView(project.Surface(roofId,side));});
         Command(view,"Fly",()=>Dispatcher.BeginInvoke(new Action(EnterFlight)),"Tab");
-        Command(view,"Show / hide properties",TogglePane);menus.Items.Add(view);
+        Command(view,"Show / hide properties",TogglePane);
+        var themeItem=Command(view,"Dark mode",UiTheme.Toggle);
+        themeItem.IsCheckable=true;themeItem.IsChecked=UiTheme.Dark;
+        menus.Items.Add(view);
+        foreach(MenuItem group in menus.Items)
+        {
+            group.MinHeight=24;group.Margin=new(0);group.Padding=new(5,0,5,0);
+        }
         DockIn(page,menus,Dock.Top);
         DockIn(page,new Border{Height=1,Background=Rule},Dock.Top);
         var bar=new DockPanel{Margin=new(5,3,5,3)};
@@ -487,6 +510,21 @@ partial class Studio : Window
         DockIn(page,new Border{Height=1,Background=Rule},Dock.Top);
         var bottom=new DockPanel{Height=25,Margin=new(9,0,9,0)};
         DockIn(bottom,UpdateControl(),Dock.Right);
+        var theme=Btn(UiTheme.ToggleText,UiTheme.Toggle);
+        theme.MinHeight=21;theme.Padding=new(7,1,7,1);theme.Margin=new(4,0,2,0);theme.FontSize=12;
+        DockIn(bottom,theme,Dock.Right);
+        void PaletteChanged()
+        {
+            themeItem.IsChecked=UiTheme.Dark;
+            theme.Content=UiTheme.ToggleText;
+            QueueDraw();
+            if(prefs.DarkMode==UiTheme.Dark)return;
+            prefs=prefs with {DarkMode=UiTheme.Dark};
+            try{SavePrefs();}
+            catch(Exception e) when(e is UnauthorizedAccessException or IOException){Notice("Theme changed for this session only. "+e.Message);}
+        }
+        UiTheme.Changed+=PaletteChanged;
+        Closed+=(_,_)=>UiTheme.Changed-=PaletteChanged;
         DockIn(bottom,footer,Dock.Right);bottom.Children.Add(status);DockIn(page,bottom,Dock.Bottom);
         DockIn(page,new Border{Height=1,Background=Rule},Dock.Bottom);
         scroll.Width=292;scroll.Background=Paper;
@@ -524,7 +562,7 @@ partial class Studio : Window
         HidePreview();
         foreach(var (id,b) in tabs)
         {
-            b.Background=id==tool?Brushes.White:Brushes.Transparent;
+            b.Background=id==tool?UiTheme.Tab:Brushes.Transparent;
             b.BorderBrush=id==tool?Brushes.Gray:Brushes.Transparent;
             b.FontWeight=id==tool?FontWeights.SemiBold:FontWeights.Normal;
         }

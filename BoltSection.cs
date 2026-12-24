@@ -20,6 +20,8 @@ sealed class BoltSection : FrameworkElement
         this.material = material;
         Height = 176;
         IsHitTestVisible = false;
+        Loaded += (_, _) => UiTheme.Changed += InvalidateVisual;
+        Unloaded += (_, _) => UiTheme.Changed -= InvalidateVisual;
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -45,11 +47,12 @@ sealed class BoltSection : FrameworkElement
         double radius = Math.Clamp(.5 * diameter * (bottom - surface) / range, 4.5, 10);
         double clearance = radius + 3;
 
-        var ink = new Pen(Brushes.Black, 1);
-        var fine = new Pen(Brushes.DimGray, .8);
-        var hatch = new Pen(Brushes.Silver, .8);
-        var highlight = new Pen(Brushes.Gainsboro, .9);
-        var hidden = new Pen(Brushes.Gray, 1) { DashStyle = DashStyles.Dash };
+        var ink = new Pen(UiTheme.Ink, 1);
+        var fine = new Pen(UiTheme.Muted, .8);
+        var hatch = new Pen(UiTheme.Dark ? UiTheme.Rule : Brushes.Silver, .8);
+        var highlight = new Pen(UiTheme.Dark ? UiTheme.Surface : Brushes.Gainsboro, .9);
+        var hidden = new Pen(UiTheme.Dark ? UiTheme.Muted : Brushes.Gray, 1) { DashStyle = DashStyles.Dash };
+        var bolt = UiTheme.Dark ? UiTheme.Muted : Brushes.DimGray;
         void Line(double x, double y, double x2, double y2, Pen pen) =>
             dc.DrawLine(pen, new Point(x, y), new Point(x2, y2));
         void Box(double x, double y, double w, double h, Brush fill, Pen? outline = null) =>
@@ -61,7 +64,7 @@ sealed class BoltSection : FrameworkElement
             var font = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal,
                 bold ? FontWeights.SemiBold : FontWeights.Normal, FontStretches.Normal);
             var text = new FormattedText(value, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                font, bold ? 11.5 : 11, bold ? Brushes.Black : Brushes.DimGray, pixels)
+                font, bold ? 11.5 : 11, bold ? UiTheme.Ink : UiTheme.Muted, pixels)
             {
                 MaxTextWidth = maxWidth, MaxLineCount = lines, Trimming = TextTrimming.CharacterEllipsis,
                 TextAlignment = TextAlignment.Center
@@ -74,7 +77,7 @@ sealed class BoltSection : FrameworkElement
         if (thickness > 0)
         {
             var slab = new Rect(left, surface, right - left, underside - surface);
-            dc.DrawRectangle(Brushes.WhiteSmoke, ink, slab);
+            dc.DrawRectangle(UiTheme.Dark ? UiTheme.Canvas : Brushes.WhiteSmoke, ink, slab);
             dc.PushClip(new RectangleGeometry(slab));
             for (double x = left - slab.Height; x < right; x += 8)
                 Line(x, underside, x + slab.Height, surface, hatch);
@@ -83,7 +86,7 @@ sealed class BoltSection : FrameworkElement
         if (hole > 0)
         {
             double end = Math.Min(underside, bore);
-            Box(centre - clearance, surface - .5, clearance * 2, end - surface + 1, Brushes.White);
+            Box(centre - clearance, surface - .5, clearance * 2, end - surface + 1, UiTheme.Surface);
             foreach (int sign in new[] { -1, 1 })
             {
                 double edge = centre + sign * clearance;
@@ -94,19 +97,19 @@ sealed class BoltSection : FrameworkElement
         }
         if (fixture > 0)
         {
-            Box(95, head, 66, surface - head, Brushes.Silver, ink);
+            Box(95, head, 66, surface - head, hatch.Brush, ink);
             Line(95, surface - 3, 161, surface - 3, fine);
         }
 
         double headRadius = radius * 1.65;
-        Box(centre - headRadius, head - 12, headRadius * 2, 9, Brushes.DimGray, ink);
+        Box(centre - headRadius, head - 12, headRadius * 2, 9, bolt, ink);
         Line(centre - radius, head - 12, centre - radius, head - 3, ink);
         Line(centre + radius, head - 12, centre + radius, head - 3, ink);
-        Box(centre - headRadius - 3, head - 3, headRadius * 2 + 6, 3, Brushes.LightGray, ink);
+        Box(centre - headRadius - 3, head - 3, headRadius * 2 + 6, 3, UiTheme.Dark ? UiTheme.Rule : Brushes.LightGray, ink);
         if (tip > head)
         {
             double end = tip - Math.Min(5, (tip - head) * .2);
-            Box(centre - radius, head, radius * 2, end - head, Brushes.DimGray, ink);
+            Box(centre - radius, head, radius * 2, end - head, bolt, ink);
             var point = new StreamGeometry();
             using (var path = point.Open())
             {
@@ -114,7 +117,7 @@ sealed class BoltSection : FrameworkElement
                 path.LineTo(new Point(centre, tip), true, false);
                 path.LineTo(new Point(centre + radius, end), true, false);
             }
-            dc.DrawGeometry(Brushes.DimGray, ink, point);
+            dc.DrawGeometry(bolt, ink, point);
             for (double t = head + 3; t <= end; t += 4)
             {
                 Line(centre - radius - 1, t, centre + radius + 1, t - 2, ink);

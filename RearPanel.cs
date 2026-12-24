@@ -11,7 +11,7 @@ partial class Studio
         var caption=Text("",12,false,Muted);
         caption.TextWrapping=TextWrapping.Wrap;caption.Margin=new(0,4,0,2);Add(caption);
         var body=new StackPanel();
-        var drawing=new Canvas{Width=238,Height=158,Background=White,ClipToBounds=true};
+        var drawing=new Canvas{Width=238,Height=158,Background=UiTheme.Canvas,ClipToBounds=true};
         body.Children.Add(drawing);
         var warning=Text("",12,false,Muted);warning.TextWrapping=TextWrapping.Wrap;
         warning.Margin=new(0,3,0,3);body.Children.Add(warning);

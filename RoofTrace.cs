@@ -101,8 +101,8 @@ sealed partial class RoofPlan
         }
         catch (Exception ex)
         {
-            if (IsLoaded)
-                MessageBox.Show(window, ex is InvalidDataException ? ex.Message :
+            if (IsLoaded && window!=null)
+                UiTheme.Ask(window, ex is InvalidDataException ? ex.Message :
                     "Could not read this image. Choose a local PNG, JPEG, BMP or TIFF file.",
                     "Roof underlay", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
@@ -161,26 +161,31 @@ sealed partial class RoofPlan
     {
         if (trace != null && !traceHidden)
         {
-            dc.PushOpacity(.48);
+            dc.PushOpacity(UiTheme.Dark ? .38 : .48);
             dc.DrawImage(trace.Bitmap, TraceBounds(trace));
             dc.Pop();
         }
+    }
+
+    internal void DrawTraceGuide(DrawingContext dc)
+    {
         if (!CalibratingTrace && !traceBusy) return;
         if (traceStart is WPoint start)
         {
             var p = Screen(new((float)start.X, (float)start.Y));
             if (cursor is WPoint mouse && !pan)
             {
-                dc.DrawLine(new(Brushes.White, 4), p, mouse);
+                dc.DrawLine(new(sheet, 4), p, mouse);
                 dc.DrawLine(new(ink, 2) { DashStyle = DashStyles.Dash }, p, mouse);
             }
-            dc.DrawEllipse(Brushes.White, new(ink, 2), p, 5, 5);
+            dc.DrawEllipse(sheet, new(ink, 2), p, 5, 5);
         }
         string message = traceBusy ? "Loading image…" :
             $"Click the {(traceStart == null ? "first" : "second")} point on the image   ·   Esc to cancel";
         var text = new FormattedText(message, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
             font, 13, ink, VisualTreeHelper.GetDpi(this).PixelsPerDip);
-        dc.DrawRoundedRectangle(Brushes.White, new(soft, 1), new(8, 8, text.Width + 16, text.Height + 10), 3, 3);
+        text.MaxTextWidth = Math.Max(1, ActualWidth - 32);
+        dc.DrawRoundedRectangle(sheet, new(soft, 1), new(8, 8, text.Width + 16, text.Height + 10), 3, 3);
         dc.DrawText(text, new(16, 13));
     }
 
@@ -248,7 +253,7 @@ sealed partial class RoofPlan
         {
             Owner = Window.GetWindow(this), Title = "Set image scale", Width = 350,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, SizeToContent = SizeToContent.Height,
-            ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Background = Brushes.White
+            ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Background = UiTheme.Surface, Foreground = ink
         };
         var body = new StackPanel { Margin = new(16) };
         var input = new TextBox { MinHeight = 28, Padding = new(5, 3, 5, 3), Margin = new(0, 6, 0, 7) };

@@ -16,11 +16,12 @@ sealed class SoftwareRenderer
     float texel;
     Vector3 eye,sun;
     float daylight,intensity,pixel;
-    bool cast;
+    bool cast,darkCanvas;
 
-    public byte[] Draw(Scene scene,Project project,int width,int height,bool shadows=true,byte[]? reuse=null)
+    public byte[] Draw(Scene scene,Project project,int width,int height,bool shadows=true,byte[]? reuse=null,bool board=false)
     {
         if(width<=0 || height<=0)return [];
+        darkCanvas=UiTheme.Dark;
         int size=checked(width*height);
         // The viewport copies pixels before it queues another frame, so it can
         // lend the same backing array for both moving and full-size frames.
@@ -114,7 +115,7 @@ sealed class SoftwareRenderer
                     rgb=Shade(eye+ray/z,-Vector3.Normalize(ray),pixel/z,
                         in verts[faces[j]],in verts[faces[j+1]],in verts[faces[j+2]]);
                 }
-                else rgb=new(SkyColor(Vector3.Normalize(ray)));
+                else rgb=board && darkCanvas?new(.125f,.133f,.149f):new(SkyColor(Vector3.Normalize(ray)));
                 int index=k*4;
                 image[index]=Channel(rgb.Z);image[index+1]=Channel(rgb.Y);
                 image[index+2]=Channel(rgb.X);image[index+3]=255;
@@ -226,6 +227,7 @@ sealed class SoftwareRenderer
     {
         float h=MathF.Sqrt(Math.Max(ray.Y,0));
         float sky=.36f-.22f*h+daylight*(.51f-.2f*h);
+        if(darkCanvas)sky=.074f+.19f*sky;
         if(sun.Y<=0 || ray.Y<=0)return sky;
         float dist=Vector3.Distance(ray,sun);
         if(dist>.55f)return sky;
@@ -239,12 +241,14 @@ sealed class SoftwareRenderer
     {
         float distance=Vector3.Distance(eye,p);
         float horizon=.36f+.51f*daylight;
+        if(darkCanvas)horizon=.074f+.19f*horizon;
         if(distance>230)return horizon;
-        float value=.34f+.29f*daylight+.29f*Math.Max(sun.Y,0)*Direct(p,Vector3.UnitY,sun.Y);
+        float beam=Math.Max(sun.Y,0)*Direct(p,Vector3.UnitY,sun.Y);
+        float value=darkCanvas?.09f+.056f*daylight+.1f*beam:.34f+.29f*daylight+.29f*beam;
         if(grid && distance<60)
         {
             float f=footprint*Math.Clamp(distance/Math.Max(.01f,eye.Y),1,5);
-            value-=.125f*Math.Max(Line(p.X,.008f,f),Line(p.Z,.008f,f))*(1-Smooth(15,60,distance));
+            value+=(darkCanvas?.105f:-.125f)*Math.Max(Line(p.X,.008f,f),Line(p.Z,.008f,f))*(1-Smooth(15,60,distance));
         }
         return value+(horizon-value)*Smooth(45,230,distance);
     }
@@ -255,6 +259,7 @@ sealed class SoftwareRenderer
     Vector3 Shade(Vector3 p,Vector3 v,float footprint,in Vertex a,in Vertex b,in Vertex c)
     {
         int kind=(int)a.Kind;
+        if(kind==12 && darkCanvas)return new(.98f);
         bool cells=kind is 1 or 2;
         var normal=a.Normal;
         var color=a.Color;

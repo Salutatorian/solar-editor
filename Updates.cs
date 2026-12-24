@@ -220,7 +220,7 @@ partial class Studio
                 }
                 else if (release != null && package != null)
                 {
-                    if (MessageBox.Show(this, $"Install Solar Editor {release.Version} from {settings.Repository} and restart?",
+                    if (UiTheme.Ask(this, $"Install Solar Editor {release.Version} from {settings.Repository} and restart?",
                         "Install update", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
                     ShowState("Preparing…");
                     await InstallUpdate(package, release, lifetime.Token);

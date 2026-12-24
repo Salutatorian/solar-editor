@@ -192,7 +192,7 @@ partial class Studio
 
     // Only small polarity markings are screen-space. All cables, loose ends,
     // contacts, glands and couplings are meshes in the depth-tested scene.
-    readonly Pen signOutline=GuidePen(White,4.1),signInk=GuidePen(Ink,1.8);
+    readonly Pen signOutline=GuidePen(Brushes.White,4.1),signInk=GuidePen(Brushes.Black,1.8);
     void DrawLeads()
     {
         using var dc=guidesLayer.Open();

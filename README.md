@@ -4,7 +4,9 @@ Build a solar array one part at a time. Lay rails across a roof, line up the pan
 
 [**Download Solar Editor**](https://github.com/Salutatorian/solar-editor/releases/latest) · [Illustrated changelog](CHANGELOG.md) · [Report a bug](https://github.com/Salutatorian/solar-editor/issues/new/choose) · [Windows guide](WINDOWS.md) · [Contribute](CONTRIBUTING.md)
 
-![A 22-panel solar array arranged around a courtyard roof in the Windows editor](docs/images/courtyard.png)
+![A 22-panel courtyard array in the Windows editor with dark mode enabled](docs/images/dark-editor.png)
+
+Solar Editor starts in **dark mode**. Use the bottom-right **Light mode** or **Dark mode** button in either the main editor or Equipment. Both windows switch together. The app remembers your choice on this computer. Sharing a project leaves the other person’s theme alone. Windows also has **View → Dark mode** and **Edit → Settings**.
 
 ## Download
 

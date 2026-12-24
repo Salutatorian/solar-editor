@@ -189,15 +189,17 @@ Section("Camera preferences migration", () =>
     var migrated = JsonSerializer.Deserialize<Preferences>(oldJson)!;
     Check(!migrated.Grid && migrated.Quality && !migrated.Snap, "legacy editor settings preserved");
     Check(migrated.Recent is ["Ridge.solar", "Deck.solar"], "recent files preserve order");
+    Check(migrated.DarkMode && new Preferences().DarkMode, "dark mode defaults for legacy and new settings");
     Check(!migrated.StartInFlight && !new Preferences().StartInFlight, "CAD default for legacy and new settings");
     Check(migrated.RotateSensitivity == 1 && migrated.PanSensitivity == 1 && migrated.ZoomSensitivity == 1 &&
           migrated.LookSensitivity == 1 && migrated.FlySpeed == 1, "legacy camera control defaults");
     var custom = migrated with
     {
-        StartInFlight = true, RotateSensitivity = 1.25f, PanSensitivity = .75f,
+        DarkMode = false, StartInFlight = true, RotateSensitivity = 1.25f, PanSensitivity = .75f,
         ZoomSensitivity = 1.5f, LookSensitivity = .5f, FlySpeed = 2f
     };
     var restored = JsonSerializer.Deserialize<Preferences>(JsonSerializer.Serialize(custom))!;
+    Check(!restored.DarkMode, "light mode survives restart");
     Check(restored.StartInFlight && restored.RotateSensitivity == custom.RotateSensitivity &&
           restored.PanSensitivity == custom.PanSensitivity && restored.ZoomSensitivity == custom.ZoomSensitivity &&
           restored.LookSensitivity == custom.LookSensitivity && restored.FlySpeed == custom.FlySpeed,

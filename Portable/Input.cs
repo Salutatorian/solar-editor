@@ -151,7 +151,8 @@ internal sealed partial class PortableWindow
         var u=Proposed(p,keys);if(u==null)return;
         var f=u.Front(project.Surface(u));
         var issue=project.PlacementIssue(u);
-        var poly=new Polygon{Stroke=issue==null?Brushes.White:Brushes.DarkRed,StrokeThickness=2,Fill=new SolidColorBrush(Color.FromArgb(66,255,255,255))};
+        var poly=new Polygon{Stroke=issue==null?Brushes.White:UiTheme.Dark?Brushes.Salmon:Brushes.DarkRed,
+            StrokeThickness=2,Fill=new SolidColorBrush(Color.FromArgb(66,255,255,255))};
         foreach(var (x,y) in new[]{(-1,-1),(1,-1),(1,1),(-1,1)})
         {
             var ends=Extrusion.Bounds(u);
@@ -164,9 +165,9 @@ internal sealed partial class PortableWindow
     void Dot(Point p,string text)
     {
         if(p.X<0||p.Y<0||p.X>=viewport.Bounds.Width||p.Y>=viewport.Bounds.Height)return;
-        var mark=new Border{Background=Brushes.White,BorderBrush=Brushes.Black,BorderThickness=new Thickness(1),
+        var mark=new Border{Background=UiTheme.Surface,BorderBrush=UiTheme.Ink,BorderThickness=new Thickness(1),
             CornerRadius=new CornerRadius(9),Width=17,Height=17,Child=new TextBlock{Text=text,FontSize=12,
-            TextAlignment=TextAlignment.Center,Foreground=Brushes.Black}};
+            TextAlignment=TextAlignment.Center,Foreground=UiTheme.Ink}};
         Canvas.SetLeft(mark,p.X-8.5);Canvas.SetTop(mark,p.Y-8.5);overlay.Children.Add(mark);
     }
     void ClampAt(Point p,bool exact)
@@ -273,6 +274,7 @@ internal sealed partial class PortableWindow
             target=mark.Position;
         }
         if(Screen(target) is not Point to)return;
+        if(UiTheme.Dark)overlay.Children.Add(new Line{StartPoint=from,EndPoint=to,Stroke=UiTheme.Muted,StrokeThickness=5});
         overlay.Children.Add(new Line{StartPoint=from,EndPoint=to,Stroke=Brushes.Black,StrokeThickness=3});
         Dot(to,pulled==null?"·":pulled.Plus?"+":"−");
     }

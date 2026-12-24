@@ -227,7 +227,8 @@ sealed class Renderer : IDisposable
         if(scale==1)matrix*=Matrix4x4.CreateScale(1,-1,1);
         GL.Enable(EnableCap.DepthTest);
         if(cast) UpdateShadowMap(sun,board);
-        GL.ClearColor(.87f,.87f,.87f,1);
+        if(UiTheme.Dark)GL.ClearColor(.125f,.133f,.149f,1);
+        else GL.ClearColor(.87f,.87f,.87f,1);
         GL.BindFramebuffer(FramebufferTarget.Framebuffer,target.Scene);
         GL.Viewport(0,0,sw,sh);
         GL.Clear(ClearBufferMask.ColorBufferBit|ClearBufferMask.DepthBufferBit);
@@ -243,10 +244,12 @@ sealed class Renderer : IDisposable
             Vec(sky,"up",up/up.LengthSquared());
             Vec(sky,"sun",sun);
             GL.Uniform1(GL.GetUniformLocation(sky,"intensity"),strength);
+            GL.Uniform1(GL.GetUniformLocation(sky,"darkCanvas"),UiTheme.Dark?1:0);
             GL.DrawArrays(PrimitiveType.Triangles,0,3);
             GL.Enable(EnableCap.DepthTest);
         }
         GL.UseProgram(shader);
+        GL.Uniform1(GL.GetUniformLocation(shader,"darkCanvas"),UiTheme.Dark?1:0);
         Matrix(shader,"vp",matrix);
         Vec(shader,"sun",sun); Vec(shader,"eye",view.Eye);
         if(!board)GL.Uniform1(GL.GetUniformLocation(shader,"intensity"),strength);
@@ -320,12 +323,14 @@ sealed class Renderer : IDisposable
         uniform vec3 forward,right,up;
         uniform vec3 sun;
         uniform float intensity;
+        uniform bool darkCanvas;
         void main(){
             vec2 device=vec2(2.*uv.x-1.,1.-2.*uv.y);
             vec3 ray=normalize(forward+device.x*right+device.y*up);
             float daylight=smoothstep(-.16,.08,sun.y);
             float height=sqrt(clamp(ray.y,0.,1.));
             float sky=mix(.36-.22*height,.87-.42*height,daylight);
+            if(darkCanvas)sky=.074+.19*sky;
             float distanceToSun=length(ray-sun);
             float edge=max(.0003,.7*fwidth(distanceToSun));
             if(sun.y>0. && ray.y>0.){
@@ -345,6 +350,7 @@ sealed class Renderer : IDisposable
         out vec4 frag;
         uniform vec3 eye,sun;
         uniform float intensity,shadowTexel;
+        uniform bool darkCanvas;
         uniform sampler2DShadow shadow;
         uniform mat4 sunVP;
 
@@ -381,12 +387,13 @@ sealed class Renderer : IDisposable
             if(K==4 || K==7){
                 float dist=length(P.xz-eye.xz);
                 if(eye.y<0.)discard;
-                c=vec3(.34+.29*daylight+.29*beam);
+                c=vec3(darkCanvas?.09+.056*daylight+.10*beam:.34+.29*daylight+.29*beam);
                 if(K==4){
                     float g=max(lines(P.x,.008),lines(P.z,.008));
-                    c-=vec3(.125)*g*(1.-smoothstep(15.,60.,dist));
+                    c+=vec3(darkCanvas?.105:-.125)*g*(1.-smoothstep(15.,60.,dist));
                 }
-                c=mix(c,vec3(mix(.36,.87,daylight)),smoothstep(45.,230.,dist));
+                float horizon=mix(.36,.87,daylight);
+                c=mix(c,vec3(darkCanvas?.074+.19*horizon:horizon),smoothstep(45.,230.,dist));
             } else if(K>=8 && K<=11){
                 // Broad reflected light bands reveal round black insulation and fluted collars.
                 bool metal=K==9, rubber=K==10 || K==11;
@@ -444,6 +451,7 @@ sealed class Renderer : IDisposable
         out vec4 frag;
         uniform vec3 eye,sun;
         uniform float shadowTexel;
+        uniform bool darkCanvas;
         uniform sampler2DShadow shadow;
         uniform mat4 sunVP;
 
@@ -464,7 +472,7 @@ sealed class Renderer : IDisposable
             return light/13.;
         }
         void main(){
-            if(K==12){frag=vec4(vec3(.04),1.);return;}
+            if(K==12){frag=vec4(vec3(darkCanvas?.98:.04),1.);return;}
             vec3 n=normalize(N),v=normalize(eye-P),r=reflect(-v,n);
             float facing=clamp(dot(n,sun),0.,1.);
             float light=exposure(n,facing);

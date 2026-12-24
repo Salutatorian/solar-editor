@@ -138,7 +138,7 @@ partial class Studio
             if(InView(site.Plane,point,out var pt))projectedSites.Add((site,pt));
         return projectedSites;
     }
-    readonly Pen guideRim=GuidePen(White,2),guideStroke=GuidePen(Ink,1.5),guideDash=GuidePen(Ink,1,DashStyles.Dash);
+    readonly Pen guideRim=GuidePen(Brushes.White,2),guideStroke=GuidePen(Brushes.Black,1.5),guideDash=GuidePen(Brushes.Black,1,DashStyles.Dash);
     void DrawClampSites()
     {
         using var dc=guidesLayer.Open();
@@ -155,7 +155,7 @@ partial class Studio
         }
         foreach(var (_,p) in VisibleSites())
         {
-            dc.DrawEllipse(White,guideRim,p,6,6);
+            dc.DrawEllipse(Brushes.White,guideRim,p,6,6);
             dc.DrawEllipse(null,guideStroke,p,6,6);
             dc.DrawLine(guideStroke,p+new System.Windows.Vector(-3,0),p+new System.Windows.Vector(3,0));
             if(clampTool!=ClampTool.Remove)dc.DrawLine(guideStroke,p+new System.Windows.Vector(0,-3),p+new System.Windows.Vector(0,3));

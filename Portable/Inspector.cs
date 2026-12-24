@@ -37,7 +37,7 @@ internal sealed partial class PortableWindow : Window
     static TextBlock IText(string text,bool strong=false)=>new(){
         Text=text,FontSize=strong?14:12.5,FontWeight=strong?FontWeight.SemiBold:FontWeight.Normal,
         TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center,
-        Foreground=strong?Brushes.Black:Brushes.DimGray,Margin=new Thickness(0,strong?6:1,0,2)
+        Foreground=strong?UiTheme.Ink:UiTheme.Muted,Margin=new Thickness(0,strong?6:1,0,2)
     };
     void ITitle(string text)=>IAdd(IText(text,true));
     void INote(string text)=>IAdd(IText(text));

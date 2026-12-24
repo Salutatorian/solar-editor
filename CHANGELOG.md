@@ -2,6 +2,29 @@
 
 [Downloads](https://github.com/Salutatorian/solar-editor/releases/latest) · [Report a bug](https://github.com/Salutatorian/solar-editor/issues/new/choose) · [All commits](https://github.com/Salutatorian/solar-editor/commits/main)
 
+## 0.10.3 · Dark mode
+
+[Release](https://github.com/Salutatorian/solar-editor/releases/tag/v0.10.3) · [Changes since 0.10.2](https://github.com/Salutatorian/solar-editor/compare/v0.10.2...v0.10.3)
+
+### Added
+
+- A **Light mode** or **Dark mode** button at the bottom right of both the editor and Equipment. It switches both windows immediately, even during a power simulation.
+- Windows also offers **View → Dark mode** and an appearance setting under **Edit → Settings**.
+
+### Changed
+
+- Dark mode is the default. Your choice is saved on this computer, separately from your `.solar` projects.
+- Menus, inspectors, diagrams, the grid and the Equipment background follow the theme. Panel finishes, wire colors, photos and power calculations stay the same. System file pickers follow the operating system.
+
+<details>
+<summary>See the roof editor and Equipment in dark mode</summary>
+
+![Courtyard roof and properties in dark mode](docs/images/dark-editor.png)
+
+![Appliance practice with the Power controls and colored cables in dark mode](docs/images/dark-equipment.png)
+
+</details>
+
 ## 0.10.2 · From the roof to the outlet
 
 [Release](https://github.com/Salutatorian/solar-editor/releases/tag/v0.10.2) · [Changes since 0.8.0](https://github.com/Salutatorian/solar-editor/compare/v0.8.0...v0.10.2)
