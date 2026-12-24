@@ -284,7 +284,8 @@ partial class Project
     }
     public string? Validate(LegacyMounts? existing=null,bool loading=false)
     {
-        if (Version!=1 || string.IsNullOrWhiteSpace(Name) || !Enum.IsDefined(Sun.Mode) ||
+        if (Equipment?.Issue() is string boardIssue)return boardIssue;
+        if (Version!=(Equipment==null?1:2) || string.IsNullOrWhiteSpace(Name) || !Enum.IsDefined(Sun.Mode) ||
             Camera.Distance is <.25f or >5000 || Math.Abs(Camera.Elevation)>89.99f)
             return "Unsupported project settings.";
         if (Roofs.Select(r=>r.Id).Distinct().Count()!=Roofs.Count || Units.Select(u=>u.Id).Distinct().Count()!=Units.Count)
@@ -366,6 +367,7 @@ partial class Project
         var project=JsonSerializer.Deserialize<Project>(data)??throw new InvalidDataException("Empty project.");
         project.RestPanels();
         if (project.Validate(loading:true) is string message) throw new InvalidDataException(message);
+        project.ReconcileEquipment(null);
         return project;
     }
     public static void AtomicSave(string path,string content)

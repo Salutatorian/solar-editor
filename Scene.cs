@@ -375,6 +375,7 @@ partial class Scene
                 if(tracks.Resolve(clamp.Key) is ClampSite slot)
                     LayoutClamp(slot,clamp.Seated,clamp.System??tracks.SystemFor(slot.Key),tracks.Contact(slot));
         }
+        if(project.Equipment is PowerBoard board)BoardGeometry(board,site:project);
         if(!wiring)foreach(var cable in project.Cables)CableAssembly(project,cable,project.Units.Count<=30,1);
     }
 }

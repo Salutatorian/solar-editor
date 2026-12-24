@@ -1,0 +1,74 @@
+# Solar Editor changelog
+
+[Downloads](https://github.com/Salutatorian/solar-editor/releases/latest) · [Report a bug](https://github.com/Salutatorian/solar-editor/issues/new/choose) · [All commits](https://github.com/Salutatorian/solar-editor/commits/main)
+
+## 0.10.2 · From the roof to the outlet
+
+[Release](https://github.com/Salutatorian/solar-editor/releases/tag/v0.10.2) · [Changes since 0.8.0](https://github.com/Salutatorian/solar-editor/compare/v0.8.0...v0.10.2)
+
+Open **Appliance practice**, select **Power**, and turn the heater down. Watch the demand fall by 750 W with power variation off. Switch the heater off altogether and check whether solar production has overtaken demand.
+
+![The live Appliance practice board with a combiner, inverter, three batteries and four household loads](docs/images/appliances.png)
+
+### Added
+
+- **Equipment** places inverters, batteries, racks and distribution boxes on a board. Choose a position along the roof or place it independently. Route local cables through entry holes and wireways.
+- **Power** tracks solar production, AC demand and stored energy. Run in real time, speed up the day or jump forward. The model distinguishes battery power leads from communication links.
+- **Appliances** includes a two-setting Vornado heater, a Makita sander, an LG window AC and a Zone Air mini-split. The split system moves as one assembly and draws power through its outdoor unit.
+- **Eight more practice projects** take the library from seven to fifteen. On Windows, **File → Examples** opens a fresh copy even after updating only the executable. Linux and macOS now have a startup check and a link to downloads.
+
+<details>
+<summary>See the four appliance close-ups</summary>
+
+| Window AC | Mini-split |
+| --- | --- |
+| ![LG louvers, control panel and cooling display](docs/images/window-ac.png) | ![Zone Air indoor head, line set and outdoor fan](docs/images/mini-split.png) |
+| **Heater** | **Finishing sander** |
+| ![Vornado grille, rocker and heat selector](docs/images/heater.png) | ![Makita grip, switch and sanding pad](docs/images/sander.png) |
+
+[Appliance inputs, references and simulation limits](APPLIANCES.md)
+
+</details>
+
+### Changed
+
+- Drag empty space with the left button to pan. Right-drag rotates. The wheel or a vertical middle drag zooms. Clamp hints appear on hover.
+- Power runs across the equipment tabs. Variation changes the load and the energy balance together. Switch it off for repeatable fixed loads.
+- The combiner supports four or six inputs. The two-pole battery breaker has separate trip, reset and switch actions.
+
+### Fixed and removed during preview
+
+- An empty outlet no longer creates a duplicate cord. Start at the appliance. Distribution cables share the enclosure’s bottom opening.
+- Incomplete PV pairs and leads on different combiner inputs no longer contribute power. Switching off either battery breaker removes the affected supply.
+- Removed the miniature trailer. The RV box retains its outlet profiles. Previously saved shore-cord loads remain usable.
+
+<details>
+<summary>Follow the equipment board from cable routing to live power</summary>
+
+| Wireway practice | Power practice |
+| --- | --- |
+| ![EG4 6000XP with leads entering a horizontal channel](docs/images/wireway.png) | ![18kPV, rack and loads with live power readings](docs/images/power.png) |
+| **Two-pole battery breaker** | **Six-string combiner** |
+| ![Battery breaker and red trip button](docs/images/dihool.png) | ![Open combiner enclosure and internal wiring](docs/images/combiner-6.png) |
+
+[Board guide](EQUIPMENT.md) · [Power assumptions](POWER.md) · [Battery racks](RACKS.md)
+
+</details>
+
+### Updating
+
+Windows users on the official 0.8.0 build can use **Updates → Save and check**, then **Download → Install**. The updater preserves adjacent files. Download the archive for refreshed offline documentation. Linux and Mac users on 0.8.0 need the new archive to get future update notices. See the [update guide](README.md#getting-updates).
+
+Existing roof projects still open. Projects with equipment need a version that recognizes every part on the board. Save a separate copy before sharing a project with someone on an older release.
+
+## 0.8.0 · First public release
+
+[Release](https://github.com/Salutatorian/solar-editor/releases/tag/v0.8.0) · [Source](https://github.com/Salutatorian/solar-editor/tree/v0.8.0)
+
+The first release introduced the roof editor, mounts, panel catalog, draggable solar leads and time-of-day shading. Windows, Linux, Intel Mac and Apple silicon builds share the same `.solar` project format.
+
+| Courtyard roof | Connecting a string |
+| --- | --- |
+| ![Solar array around a courtyard](docs/images/courtyard.png) | ![Joined panel leads](docs/images/joined-plugs.png) |
+
+Screenshots show the Windows editor. Hardware, clearances, power and controls are simulations. Refer to the linked guides for estimates and limitations.

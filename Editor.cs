@@ -10,10 +10,12 @@ partial class Studio
     void Edit(Action mutate)
     {
         var before=project.Snapshot();
+        var mount=project.FreeBoardPose();
         var existing=project.UnsupportedMounts();
         try
         {
             mutate();
+            project.ReconcileEquipment(mount);
             project.RestPanels();
             if(project.Validate(existing) is string error)throw new InvalidOperationException(error);
         }
@@ -224,42 +226,69 @@ partial class Studio
         });
         Notice(count==0?"No free space for this size and orientation.":$"Added {count} units."+(count==500?" Fill again to continue.":""));
     }
+    bool meshDirty;
+    DispatcherOperation? pending;
     void Rebuild()
     {
+        zoomPlanes=null;
+        meshDirty=true;
         InvalidateWires();
-        renderer.Upload(new Scene(project,selected,tool==Tool.Site?roofId:0,cutaway||tool==Tool.Wiring,tool==Tool.Wiring,prefs.Grid,side));
         QueueDraw();
     }
+    // Coalesce input bursts. Newly arrived pointer events and the final release
+    // get a chance to update the view before another draw starts.
     void QueueDraw()
     {
-        if(pending)return;
-        pending=true;
-        Dispatcher.BeginInvoke(DispatcherPriority.Background,()=>{
-            pending=false;
-            if(previewOpen || !IsLoaded || viewport.ActualWidth<2 || viewport.ActualHeight<2)return;
-            var dpi=VisualTreeHelper.GetDpi(viewport);
-            int w=(int)(viewport.ActualWidth*dpi.DpiScaleX),h=(int)(viewport.ActualHeight*dpi.DpiScaleY);
-            if(Interactive && (long)w*h>1_500_000)
-            {
-                double ratio=Math.Sqrt(1_500_000d/((long)w*h));
-                w=Math.Max(1,(int)Math.Round(w*ratio));h=Math.Max(1,(int)Math.Round(h*ratio));
-            }
-            if(tool==Tool.Wiring)UpdateWireMeshes();
-            surface.Source=renderer.Draw(PreviewSkyProject,w,h,prefs.Quality && !Interactive,prefs.Shadows);
-            RenderOverlay();
-            if(clampTool!=ClampTool.None)
-            {
-                DrawClampSites();
-                if(!flightReady && (flying || viewport.IsMouseOver))ClampHover(flying?Aim:Mouse.GetPosition(viewport));
-            }
-            if(placing && gesture==Gesture.None && !flightReady && (flying || viewport.IsMouseOver))
-                PreviewAt(flying?Aim:Mouse.GetPosition(viewport));
-        });
+        pending??=Dispatcher.BeginInvoke(DispatcherPriority.Input,DrawViewport);
+    }
+    void StopFrames()
+    {
+        pending?.Abort();
+        pending=null;
+        CompositionTarget.Rendering-=FlightFrame;
+    }
+    void DrawViewport()
+    {
+        pending=null;
+        if(previewOpen || !IsLoaded || viewport.ActualWidth<2 || viewport.ActualHeight<2)return;
+        if(meshDirty)
+        {
+            renderer.Upload(new Scene(project,selected,tool==Tool.Site?roofId:0,cutaway||tool==Tool.Wiring,tool==Tool.Wiring,prefs.Grid,side));
+            meshDirty=false;
+        }
+        var dpi=VisualTreeHelper.GetDpi(viewport);
+        int w=(int)(viewport.ActualWidth*dpi.DpiScaleX),h=(int)(viewport.ActualHeight*dpi.DpiScaleY);
+        if(Interactive && (long)w*h>1_500_000)
+        {
+            double ratio=Math.Sqrt(1_500_000d/((long)w*h));
+            w=Math.Max(1,(int)Math.Round(w*ratio));h=Math.Max(1,(int)Math.Round(h*ratio));
+        }
+        if(tool==Tool.Wiring)UpdateWireMeshes();
+        var frame=renderer.Draw(PreviewSkyProject,w,h,prefs.Quality && !Interactive,prefs.Shadows);
+        if(!ReferenceEquals(surface.Source,frame))surface.Source=frame;
+        RenderOverlay();
+        if(clampTool!=ClampTool.None)
+        {
+            DrawClampSites();
+            if(gesture==Gesture.None && !flightReady && (flying || viewport.IsMouseOver))ClampHover(flying?Aim:Mouse.GetPosition(viewport));
+        }
+        if(placing && gesture==Gesture.None && !flightReady && (flying || viewport.IsMouseOver))
+            PreviewAt(flying?Aim:Mouse.GetPosition(viewport));
     }
     float Aspect=>(float)(viewport.ActualWidth/Math.Max(1,viewport.ActualHeight));
+    View? projectionCamera;
+    float projectedAspect;
+    Matrix4x4 projection;
     Point? Screen(Vector3 target)
     {
-        var clip=Vector4.Transform(new Vector4(target,1),project.Camera.Matrix(Aspect));
+        float aspect=Aspect;
+        if(!ReferenceEquals(projectionCamera,project.Camera) || projectedAspect!=aspect)
+        {
+            projectionCamera=project.Camera;
+            projectedAspect=aspect;
+            projection=projectionCamera.Matrix(aspect);
+        }
+        var clip=Vector4.Transform(new Vector4(target,1),projection);
         if(clip.W<=0)return null;
         return new((1+clip.X/clip.W)*viewport.ActualWidth/2,(1-clip.Y/clip.W)*viewport.ActualHeight/2);
     }
@@ -289,8 +318,8 @@ partial class Studio
     }
     void FitCamera(bool all)
     {
-        if(project.Roofs.Count==0){project.Camera=new();return;}
-        var roofs=all?project.Roofs:[Active??project.Roofs[0]];
+        if(project.Roofs.Count==0 && project.Equipment==null){project.Camera=new();return;}
+        var roofs=all || project.Roofs.Count==0?project.Roofs:[Active??project.Roofs[0]];
         var min=new Vector3(float.MaxValue);var max=new Vector3(float.MinValue);
         foreach(var r in roofs)
         {
@@ -298,6 +327,8 @@ partial class Studio
             min=Vector3.Min(min,r.Origin-span-Up*(r.Style==RoofStyle.Carport?r.Height:r.Thickness));
             max=Vector3.Max(max,r.Origin+span+Up*(r.Style==RoofStyle.Balcony?1.25f:r.Rise+.3f));
         }
+        if((all || roofs.Count==0) && project.Equipment is PowerBoard board)
+            foreach(var v in board.Corners(project)){min=Vector3.Min(min,v);max=Vector3.Max(max,v);}
         var center=(min+max)/2;
         float extent=Math.Max((max-min).Length(),2);
         bool parking=roofs.Count==1 && roofs[0].Style==RoofStyle.Carport;
@@ -317,10 +348,14 @@ partial class Studio
     Unit? moving;
     Vector2 grab;
     Face? picked;
-    void Press(Point start)
+    void Press(Point start,bool dragOnly=false,ModifierKeys? clickModifiers=null)
     {
-        if(clampTool!=ClampTool.None){UseClampAt(start);return;}
-        if(tool==Tool.Wiring){BeginWire(start);return;}
+        if(clampTool!=ClampTool.None){UseClampAt(start,clickModifiers);return;}
+        if(tool==Tool.Wiring)
+        {
+            if(!BeginWire(start))Notice("Drag a plug, connector or cable. Right-click to disconnect.");
+            return;
+        }
         moving=null;picked=null;
         int hitId=0;
         var ray=Ray(start);var eye=project.Camera.Eye;float best=float.PositiveInfinity;
@@ -329,7 +364,7 @@ partial class Studio
             float t=f.Hit(eye,ray);
             if(t<best){picked=f;best=t;}
         }
-        if(placing){picked=PlacementDeck(ray,picked,best);ClickScene(start,0);return;}
+        if(placing){picked=PlacementDeck(ray,picked,best);ClickScene(start,0,clickModifiers);return;}
         foreach(var u in project.Units)
         {
             if(cutaway && u.Loose)continue;
@@ -349,7 +384,7 @@ partial class Studio
             }
             if(t>=best)continue;
             best=t;hitId=u.Id;picked=face;
-            if(selected==hitId && !u.Locked && tool is Tool.Panels or Tool.Mounts)
+            if((dragOnly || flying) && selected==hitId && !u.Locked && tool is Tool.Panels or Tool.Mounts)
             {
                 moving=u;
                 grab=face.Local(eye+ray*face.Hit(eye,ray,false))-new Vector2(u.X,u.Y);
@@ -362,7 +397,7 @@ partial class Studio
         {
             moving=null;Notice("Remove this panel’s clamps before moving it.");return;
         }
-        if(moving==null)ClickScene(start,hitId);
+        if(!dragOnly && moving==null)ClickScene(start,hitId);
     }
     float? alignedGap;
     Unit PositionUnit(Unit unit,Vector2 point,bool draggingExisting=false) =>
@@ -416,15 +451,16 @@ partial class Studio
         if(!rackOnly && !includeMount && RaySupport(ray,nearest) is Unit hit)return project.Surface(hit);
         return deck;
     }
-    Unit PositionedFromRay(Face deck,Vector3 ray,int id)
+    Unit PositionedFromRay(Face deck,Vector3 ray,int id,ModifierKeys? clickModifiers=null)
     {
+        var modifiers=clickModifiers??Keyboard.Modifiers;
         alignedGap=null;
         var eye=project.Camera.Eye;
         var unit=MakeUnit(deck,id,0,0);
         float depth=deck.Hit(eye,ray);
         if(unit.Loose && RaySupport(ray,depth,deck) is Unit hit)
         {
-            if(Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+            if(modifiers.HasFlag(ModifierKeys.Control))
                 return project.Resting(unit with {X=hit.X,Y=hit.Y});
             depth=hit.Front(deck).Hit(eye,ray);
         }
@@ -438,7 +474,7 @@ partial class Studio
             if(!float.IsFinite(t))break;
             point=deck.Local(eye+ray*t);
         }
-        return PositionUnit(unit,point);
+        return Positioned(unit,point,false,modifiers);
     }
 
     void FitLoose(Unit panel,Unit support)
@@ -542,7 +578,7 @@ partial class Studio
         moving=null;
         Edit(()=>project.Units[index]=moved);
     }
-    void ClickScene(Point start,int hitId)
+    void ClickScene(Point start,int hitId,ModifierKeys? clickModifiers=null)
     {
         if(hitId!=0)
         {
@@ -552,7 +588,7 @@ partial class Studio
         var ray=Ray(start);var eye=project.Camera.Eye;
         if(placing)
         {
-            var unit=PositionedFromRay(picked,ray,Next(project.Units.Select(u=>u.Id)));
+            var unit=PositionedFromRay(picked,ray,Next(project.Units.Select(u=>u.Id)),clickModifiers);
             if(project.PlacementIssue(unit) is string error){Notice(error);return;}
             Edit(()=>{side=picked.Index;roofId=picked.Roof.Id;project.Units.Add(unit);});
             return;
@@ -623,7 +659,7 @@ partial class Studio
         }
         if(flying && IsDirection(e.Key))
         {
-            if(!e.IsRepeat)MoveCamera(input.Change(e.Key,true,e.Timestamp,Sprint),Vector2.Zero);
+            if(!e.IsRepeat)MoveCamera(input.Change(e.Key,true,FlightTime.Event(e.Timestamp),Sprint),Vector2.Zero);
             e.Handled=true;
             return;
         }

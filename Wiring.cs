@@ -60,23 +60,61 @@ partial class Studio
         }
         Hint("DC output is the sum of available panel power. Wiring tests reach and polarity independently.");
     }
+    // Keep the compass and the drawing host attached while orbiting. Updating a
+    // transform or a drawing does not rebuild the WPF layout tree each frame.
+    readonly Canvas compass=new(){Width=54,Height=54,IsHitTestVisible=false};
+    readonly RotateTransform needleAngle=new(0,27,27);
+    readonly TranslateTransform northPosition=new();
+    readonly GuideLayer guidesLayer=new(){IsHitTestVisible=false};
+    // A mutable Freezable registers a change listener for every drawn mark.
+    // Freeze cached pens once so hundreds of sites share the same resources.
+    static Pen GuidePen(Brush color,double width,DashStyle? dash=null)
+    {
+        var pen=new Pen(color,width);
+        if(dash!=null)pen.DashStyle=dash;
+        pen.Freeze();
+        return pen;
+    }
+    sealed class GuideLayer : FrameworkElement
+    {
+        readonly DrawingVisual drawing=new();
+        public GuideLayer()=>AddVisualChild(drawing);
+        protected override int VisualChildrenCount=>1;
+        protected override Visual GetVisualChild(int index)=>index==0?drawing:throw new ArgumentOutOfRangeException(nameof(index));
+        public DrawingContext Open()=>drawing.RenderOpen();
+    }
+
     void RenderOverlay()
     {
-        overlay.Children.Clear();
-        void Put(FrameworkElement el,Point at)
+        if(compass.Parent==null)
         {
-            Canvas.SetLeft(el,at.X-el.Width/2);Canvas.SetTop(el,at.Y-el.Height/2);overlay.Children.Add(el);
+            compass.Children.Add(new Ellipse{Width=54,Height=54,Fill=White,Stroke=Rule});
+            compass.Children.Add(new Polygon{Fill=Ink,Points=[new(27,14),new(22,35),new(27,31),new(32,35)],
+                RenderTransform=needleAngle});
+            var n=Text("N",10,true);n.RenderTransform=northPosition;compass.Children.Add(n);
+            Canvas.SetLeft(compass,19);Canvas.SetBottom(compass,19);
+            overlay.Children.Insert(0,compass);
         }
-        var compass=new Canvas{Width=54,Height=54,IsHitTestVisible=false};
-        var disk=new Ellipse{Width=54,Height=54,Fill=White,Stroke=Rule};
-        compass.Children.Add(disk);
-        var angle=project.Camera.Azimuth*Rad;
-        float x=MathF.Sin(angle),y=-MathF.Cos(angle);
-        var needle=new Polygon{Fill=Ink,Points=[new(27+13*x,27+13*y),new(27-8*x+5*y,27-8*y-5*x),
-            new(27-4*x,27-4*y),new(27-8*x-5*y,27-8*y+5*x)]};
-        compass.Children.Add(needle);
-        var n=Text("N",10,true);Canvas.SetLeft(n,23+19*x);Canvas.SetTop(n,20+19*y);compass.Children.Add(n);
-        Put(compass,new(46,viewport.ActualHeight-46));
-        if(tool==Tool.Wiring)DrawLeads();
+        float angle=project.Camera.Azimuth;
+        needleAngle.Angle=angle;
+        northPosition.X=23+19*MathF.Sin(angle*Rad);
+        northPosition.Y=20-19*MathF.Cos(angle*Rad);
+
+        bool aiming=!flightReady && (flying || viewport.IsMouseOver);
+        if(preview.Parent!=null && (!aiming || !placing || gesture!=Gesture.None))HidePreview();
+        if(clampGhost.Parent!=null && (!aiming || clampTool==ClampTool.None))overlay.Children.Remove(clampGhost);
+
+        if(!aiming || clampTool==ClampTool.None || Interactive)HideClampLabel();
+        bool signs=tool==Tool.Wiring && showSigns;
+        if(signs || clampTool!=ClampTool.None)
+        {
+            if(guidesLayer.Parent==null)overlay.Children.Insert(1,guidesLayer);
+            if(signs)DrawLeads();
+        }
+        else if(guidesLayer.Parent!=null)
+        {
+            guidesLayer.Open().Close();
+            overlay.Children.Remove(guidesLayer);
+        }
     }
 }

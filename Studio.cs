@@ -53,7 +53,7 @@ partial class Studio : Window
     Preferences prefs=new();
     Project project=new();
     string? path;
-    bool dirty, pending;
+    bool dirty;
     Tool tool;
     int roofId=1,side,selected;
     bool placing,rackOnly,landscape,cutaway,includeMount;
@@ -74,6 +74,15 @@ partial class Studio : Window
         {
             var studio=new Studio();
             if(args.Length>0 && File.Exists(args[0])) studio.LoadProject(args[0]);
+            if(args.Contains("--equipment"))
+            {
+                void ShowEquipment(object? sender,EventArgs e)
+                {
+                    studio.ContentRendered-=ShowEquipment;
+                    studio.Dispatcher.BeginInvoke(studio.OpenBoard);
+                }
+                studio.ContentRendered+=ShowEquipment;
+            }
             return app.Run(studio);
         }
         catch(Exception ex)
@@ -103,7 +112,7 @@ partial class Studio : Window
         SetupFlight();
         PreviewKeyDown+=Keys;
         Closing+=(_,e)=>e.Cancel=!CanLeave();
-        Closed+=(_,_)=>renderer.Dispose();
+        Closed+=(_,_)=>{StopFrames();renderer.Dispose();};
         toast.Tick+=(_,_)=>{toast.Stop();Status();};
         LayoutEditor();
         NewProject();
@@ -194,7 +203,7 @@ partial class Studio : Window
             tool==Tool.Wiring?"Drag to connect   |   Right-click to disconnect   |   G guide   |   Esc cancel":
             !flying?placing?"Click to place   |   Shift align   |   Ctrl snap   |   Esc cancel":
             Selected!=null?"Drag freely   |   Shift align / axis   |   Ctrl snap   |   L lock   |   Tab to fly":
-            "CAD    Right drag to rotate   |   Middle drag to pan   |   Wheel to zoom   |   Tab to fly":
+            "CAD    Left drag to pan   |   Right drag to rotate   |   Wheel or middle drag to zoom   |   Tab to fly":
             placing?"Click to place   |   Shift align   |   Ctrl snap   |   Esc for CAD":
             Selected!=null?"Hold click to move   |   Shift align / axis   |   L lock   |   Esc for CAD":
             "WASD fly   |   Space up   |   C down   |   Shift fast   |   Esc for CAD";
@@ -243,6 +252,23 @@ partial class Studio : Window
     {
         var loaded=Project.Read(File.ReadAllText(file));
         if(CanLeave()){Remember(file);Start(loaded,file);}
+    }
+    internal static IEnumerable<string> ExampleNames() => typeof(Studio).Assembly.GetManifestResourceNames()
+        .Where(n=>n.StartsWith("Practice.",StringComparison.Ordinal) && n.EndsWith(".solar",StringComparison.Ordinal))
+        .Select(n=>n["Practice.".Length..^".solar".Length]).Order(StringComparer.Ordinal);
+    internal static Project ReadExample(string name)
+    {
+        using var file=typeof(Studio).Assembly.GetManifestResourceStream($"Practice.{name}.solar")
+            ??throw new FileNotFoundException("The bundled example is unavailable.");
+        using var reader=new StreamReader(file);
+        return Project.Read(reader.ReadToEnd());
+    }
+    void OpenExample(string name)
+    {
+        var sample=ReadExample(name);
+        if(!CanLeave())return;
+        Start(sample,null);
+        if(sample.Equipment!=null)OpenBoard();
     }
     void Settings()
     {
@@ -355,6 +381,15 @@ partial class Studio : Window
         dialog.Content=page;
         dialog.ShowDialog();
     }
+    void OpenBoard()
+    {
+        LeaveFlight();EndGesture(false);
+        var window=new BoardWindow(project,roofId,renderer){Owner=this};
+        previewOpen=true;
+        try {window.ShowDialog();}
+        finally {previewOpen=false;Rebuild();}
+        if(window.Accepted)Edit(()=>project.SetEquipment(window.Removed?null:window.Board));
+    }
     void NewProject()
     {
         if(!CanLeave())return;
@@ -397,6 +432,9 @@ partial class Studio : Window
         var file=new MenuItem{Header="_File"};
         Command(file,"_New",NewProject,"Ctrl+N");
         Command(file,"_Open…",Open,"Ctrl+O");file.Items.Add(recent);UpdateRecent();
+        var samples=new MenuItem{Header="_Examples"};
+        foreach(string name in ExampleNames())Command(samples,name.Replace("_","__"),()=>OpenExample(name));
+        file.Items.Add(samples);
         file.Items.Add(new Separator());
         Command(file,"_Save",()=>Save(),"Ctrl+S");Command(file,"Save _as…",()=>Save(true),"Ctrl+Shift+S");
         file.Items.Add(new Separator());Command(file,"E_xit",Close,"Alt+F4");
@@ -439,6 +477,7 @@ partial class Studio : Window
             b.Padding=new(13,3,13,3);b.Margin=new(1,1,1,1);
             b.Click+=(_,_)=>{scroll.Visibility=Visibility.Visible;Switch(mode);};
             tabs.Add(mode,b);DockIn(bar,b,Dock.Left);
+            if(mode==Tool.Wiring)DockIn(bar,Btn("Equipment",OpenBoard),Dock.Left);
         }
         var fly=Btn("Fly",EnterFlight);
         fly.ToolTip="Fly with WASD and the mouse (Tab). Press Esc or Tab for CAD.";

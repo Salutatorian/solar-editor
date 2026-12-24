@@ -8,7 +8,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>SolarEditor</AssemblyName>
-    <Version>0.8.0</Version>
+    <Version>0.10.2</Version>
     <UpdateRepository Condition="'$(UpdateRepository)' == ''">Salutatorian/solar-editor</UpdateRepository>
     <UpdateVariant Condition="'$(UpdateVariant)' == ''">standalone</UpdateVariant>
     <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;Portable/**</DefaultItemExcludes>
@@ -20,6 +20,9 @@
     <AssemblyMetadata Include="UpdateRepository" Value="$(UpdateRepository)" />
     <AssemblyMetadata Include="UpdateVariant" Value="$(UpdateVariant)" />
     <EmbeddedResource Include="Modules.tsv.gz" />
+    <!-- In-app upgrades replace only the EXE. Carry a read-only copy of the examples with it. -->
+    <EmbeddedResource Include="Examples/*.solar" LogicalName="Practice.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Catalog/*.tsv" />
+    <EmbeddedResource Include="Catalog/Inverters*.gz" />
   </ItemGroup>
 </Project>

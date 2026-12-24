@@ -6,7 +6,7 @@ partial class Scene
 {
     static readonly System.Collections.Concurrent.ConcurrentDictionary<int, Vector2[]> WireCircles = new();
 
-    public void WireTube(IReadOnlyList<Vector3> path, float radius, int sides = 10)
+    public void WireTube(IReadOnlyList<Vector3> path, float radius, int sides = 10, Vector3? jacket = null)
     {
         if (path.Count < 2 || !float.IsFinite(radius) || radius <= 0) return;
         sides = Math.Clamp(sides, 3, 64);
@@ -32,7 +32,8 @@ partial class Scene
             samples[n] = samples[0]; // Exact seam positions with separate texture coordinates.
             return samples;
         });
-        Vector3 rubber = new(.10f);
+        Vector3 rubber = jacket ?? new(.10f);
+        int material = jacket.HasValue ? 11 : 10;
         int stride = sides + 1, previous = -1;
         float distance = 0;
         Vector3 last = default, tangent = default, u = default;
@@ -60,7 +61,7 @@ partial class Scene
             for (int j = 0; j <= sides; ++j)
             {
                 Vector3 radial = u * circle[j].X + v * circle[j].Y;
-                Vertices.Add(new(center + radial * radius, radial, rubber, new((float)j / sides, distance), 10));
+                Vertices.Add(new(center + radial * radius, radial, rubber, new((float)j / sides, distance), material));
                 if (previous < 0 || j == 0) continue;
                 int a = previous + j, b = start + j;
                 Indices.Add(a - 1); Indices.Add(a); Indices.Add(b);
@@ -76,10 +77,10 @@ partial class Scene
             // Duplicate the rim for a sharp transition from radial to axial normals.
             int hub = Vertices.Count;
             var normal = start ? -direction : direction;
-            Vertices.Add(new(center, normal, rubber, new(.5f), 10));
+            Vertices.Add(new(center, normal, rubber, new(.5f), material));
             for (int j = 0; j < sides; ++j)
             {
-                Vertices.Add(new(Vertices[ring + j].Point, normal, rubber, new Vector2(.5f) + .5f * circle[j], 10));
+                Vertices.Add(new(Vertices[ring + j].Point, normal, rubber, new Vector2(.5f) + .5f * circle[j], material));
                 int a = hub + 1 + j, b = hub + 1 + (j + 1) % sides;
                 Indices.Add(hub); Indices.Add(start ? b : a); Indices.Add(start ? a : b);
             }

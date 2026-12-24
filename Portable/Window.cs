@@ -41,6 +41,7 @@ internal sealed partial class PortableWindow:Window
     int revision;
     bool painting;
     WriteableBitmap? bitmap;
+    byte[] pixels=[];
 
     internal PortableWindow(string? open)
     {
@@ -68,17 +69,22 @@ internal sealed partial class PortableWindow:Window
             }
         ActionButton("Examples",()=>{}).Flyout=samples;
         ActionButton("Undo",()=>History(false)); ActionButton("Redo",()=>History(true));
-        foreach(var tab in Enum.GetValues<Tool>())buttons[tab]=ActionButton(tab==Tool.Site?"Roof":tab.ToString(),()=>Switch(tab));
+        foreach(var tab in Enum.GetValues<Tool>())
+        {
+            buttons[tab]=ActionButton(tab==Tool.Site?"Roof":tab.ToString(),()=>Switch(tab));
+            if(tab==Tool.Wiring)ActionButton("Equipment",OpenBoard);
+        }
         ActionButton("Top",()=>{project.Camera=project.Camera with {Elevation=89.95f,Azimuth=0};Queue();});
         ActionButton("Fit all",FitAll);
         ActionButton("Shadows",()=>{shadows=!shadows;Queue();});
         ActionButton("Cutaway",()=>{hidden=!hidden;Refresh();});
         ActionButton("Fly",ToggleFly);
         DockPanel.SetDock(bar,Dock.Top);frame.Children.Add(bar);
-        DockPanel.SetDock(status,Dock.Bottom);frame.Children.Add(status);
+        var bottom=UpdateBar();
+        DockPanel.SetDock(bottom,Dock.Bottom);frame.Children.Add(bottom);
         scroll=new ScrollViewer{Content=inspector,Width=314,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         DockPanel.SetDock(scroll,Dock.Right);frame.Children.Add(scroll);
-        viewport.Children.Add(view);viewport.Children.Add(overlay);frame.Children.Add(viewport);
+        viewport.Children.Add(view);viewport.Children.Add(guideLayer);viewport.Children.Add(overlay);frame.Children.Add(viewport);
         Content=frame;
         viewport.SizeChanged+=(_,_)=>Queue(true);
         settle.Tick+=(_,_)=>{settle.Stop();Queue();};
@@ -92,6 +98,86 @@ internal sealed partial class PortableWindow:Window
         Closed+=(_,_)=>{settle.Stop();flyTimer.Stop();bitmap?.Dispose();bitmap=null;};
     }
 
+    Control UpdateBar()
+    {
+        var bar=new DockPanel();
+        var updates=new Button{Content="Updates…",FontSize=12,Margin=new Thickness(4,1,6,1),Padding=new Thickness(8,3)};
+        DockPanel.SetDock(updates,Dock.Right);
+        bar.Children.Add(updates);bar.Children.Add(status);
+        // The smoke runner creates a real window. It must neither read the
+        // user's preference nor start a network request.
+        if(Application.Current is not PortableApp ||
+            Environment.GetCommandLineArgs().Any(arg=>arg is "--check" or "--smoke" or "--test"))
+        {
+            updates.IsEnabled=false;
+            return bar;
+        }
+
+        var lifetime=new CancellationTokenSource();
+        var cancel=lifetime.Token;
+        Closed+=(_,_)=>{lifetime.Cancel();lifetime.Dispose();};
+        bool enabled=ReleaseCheck.Automatic;
+        var state=new TextBlock{Text="Check for a new version on GitHub.",TextWrapping=TextWrapping.Wrap};
+        var automatic=new CheckBox{Content="Check GitHub at startup",IsChecked=enabled};
+        var check=new Button{Content="Check now"};
+        var downloads=new Button{Content="Open downloads"};
+        var flyout=new Flyout{Placement=PlacementMode.TopEdgeAlignedRight,Content=new StackPanel
+        {
+            Width=262,Spacing=8,Children={
+                new TextBlock{Text=$"Solar Editor {ReleaseCheck.Current}",FontWeight=FontWeight.SemiBold},
+                state,automatic,
+                new StackPanel{Orientation=Orientation.Horizontal,Spacing=8,Children={check,downloads}}}
+        }};
+        updates.Flyout=flyout;
+        flyout.Opened+=(_,_)=>{if(flying)ToggleFly();};
+        ToolTip.SetTip(downloads,ReleaseCheck.Downloads.ToString());
+        automatic.IsCheckedChanged+=(_,_)=>{
+            if(automatic.IsChecked==enabled)return;
+            try {ReleaseCheck.Automatic=automatic.IsChecked==true;enabled=automatic.IsChecked==true;}
+            catch(Exception error) when(error is IOException or UnauthorizedAccessException)
+            {
+                automatic.IsChecked=enabled;
+                state.Text="Couldn’t save the startup preference.";
+            }
+        };
+
+        async Task Check()
+        {
+            if(!check.IsEnabled || cancel.IsCancellationRequested)return;
+            check.IsEnabled=false;
+            state.Text="Checking GitHub…";
+            try
+            {
+                var latest=await ReleaseCheck.Latest(cancel);
+                if(cancel.IsCancellationRequested)return;
+                bool available=latest>ReleaseCheck.Current;
+                updates.Content=available?$"Update {latest}…":"Updates…";
+                state.Text=available?$"Version {latest} is available. Download the archive for your computer.":"You’re up to date.";
+            }
+            catch(Exception error) when(error is HttpRequestException or OperationCanceledException or
+                InvalidDataException or System.Text.Json.JsonException)
+            {
+                if(!cancel.IsCancellationRequested)state.Text="Couldn’t check GitHub. Try again later.";
+            }
+            finally {if(!cancel.IsCancellationRequested)check.IsEnabled=true;}
+        }
+        check.Click+=async (_,_)=>await Check();
+        downloads.Click+=async (_,_)=>{
+            try {if(await Launcher.LaunchUriAsync(ReleaseCheck.Downloads))return;}
+            catch(Exception){ /* No default browser available. */ }
+            state.Text="Open "+ReleaseCheck.Downloads;
+        };
+        if(enabled)Opened+=async (_,_)=>await Check();
+        return bar;
+    }
+
+    async void OpenBoard()
+    {
+        if(flying)ToggleFly();
+        var window=new BoardWindow(project,roofId);
+        await window.ShowDialog(this);
+        if(window.Accepted)Edit(()=>project.SetEquipment(window.Removed?null:window.Board));
+    }
     static Project NewScene()=>new(){Name="Untitled",Roofs=[Roof.Create(1,RoofStyle.Gable)]};
     void Start(Project next,string? path=null)
     {
@@ -154,10 +240,11 @@ internal sealed partial class PortableWindow:Window
     void Edit(Action mutate)
     {
         var before=project.Snapshot();
+        var mount=project.FreeBoardPose();
         var prior=project.UnsupportedMounts();
         try
         {
-            mutate();project.RestPanels();
+            mutate();project.ReconcileEquipment(mount);project.RestPanels();
             if(project.Validate(prior) is string problem)throw new InvalidOperationException(problem);
             if(before!=project.Snapshot()){undo.Push(before);redo.Clear();dirty=true;}
             Refresh();
@@ -184,6 +271,9 @@ internal sealed partial class PortableWindow:Window
     }
     void Refresh()
     {
+        decks=null;fronts=null;freeLeads=null;
+        overlay.Children.Clear();
+        BuildGuides();DrawGuides();
         if(Active==null){roofId=project.Roofs.FirstOrDefault()?.Id??0;side=0;}
         if(Active!=null && !Active.Faces().Any(f=>f.Index==side))side=0;
         if(Selected==null)selected=0;
@@ -195,7 +285,7 @@ internal sealed partial class PortableWindow:Window
             "mid" or "end"=>"Click an exposed rail or a marker. Use Seat clamp to tighten.",
             "seat" or "remove"=>"Click a marked fastener. Esc finishes.",
             "wire"=>"Drag a plug to another plug. Right-click a cable to disconnect.",
-            _=>"Right drag to orbit   ·   Middle drag to pan   ·   Wheel to zoom   ·   Delete to remove"});
+            _=>CadHint});
         mesh=null;Queue();
     }
     void DeleteSelected()
@@ -219,7 +309,7 @@ internal sealed partial class PortableWindow:Window
     void FitAll()
     {
         var corners=project.Roofs.SelectMany(r=>r.Faces()).SelectMany(f=>new[]{f.Point(-f.W/2,-f.H/2),f.Point(f.W/2,f.H/2),
-            f.Point(-f.W/2,f.H/2),f.Point(f.W/2,-f.H/2)}).ToArray();
+            f.Point(-f.W/2,f.H/2),f.Point(f.W/2,-f.H/2)}).Concat(project.Equipment?.Corners(project)??[]).ToArray();
         if(corners.Length==0)return;
         var a=corners.Aggregate(Vector3.Min);var b=corners.Aggregate(Vector3.Max);
         var c=(a+b)/2;
@@ -244,8 +334,10 @@ internal sealed partial class PortableWindow:Window
                 var frame=mesh??=MakeScene();
                 var camera=new Project{Camera=project.Camera,Sun=project.Sun};
                 bool cast=shadows && !settle.IsEnabled;
-                var bytes=await Task.Run(()=>renderer.Draw(frame,camera,w,h,cast));
+                var bytes=await Task.Run(()=>renderer.Draw(frame,camera,w,h,cast,pixels));
+                pixels=bytes;
                 if(!IsVisible)break;
+                if(!ReferenceEquals(frame,mesh))continue;
                 if(bitmap==null || bitmap.PixelSize!=new PixelSize(w,h))
                 {
                     var old=bitmap;
@@ -257,7 +349,7 @@ internal sealed partial class PortableWindow:Window
                     if(locked.RowBytes==w*4)Marshal.Copy(bytes,0,locked.Address,w*h*4);
                     else for(int y=0;y<h;y++)Marshal.Copy(bytes,y*w*4,locked.Address+y*locked.RowBytes,w*4);
                 }
-                view.InvalidateVisual();DrawGuides();
+                view.InvalidateVisual();DrawGuides(camera.Camera);
                 if(current==revision)break;
             }
         }catch(Exception e){Notice(e.Message);Console.Error.WriteLine(e);}
@@ -278,8 +370,74 @@ internal sealed partial class PortableWindow:Window
         }
         return frame;
     }
+    void VerifyNavigation()
+    {
+        Start(new Project{Roofs=[Roof.Create(1,RoofStyle.Flat)]});
+        var center=Screen(Decks[0].Center)!.Value;
+        var at=center+new Point(36,12);
+        var start=project.Camera;
+        Press(center,MouseButton.Left,0);Release(at,0);
+        if(project.Camera.Target==start.Target || project.Camera.Distance!=start.Distance ||
+            project.Camera.Azimuth!=start.Azimuth || dirty)throw new Exception("Empty left drag must only pan");
+        var panned=project.Camera;
+        Press(center,MouseButton.Right,0);Release(at,0);
+        if(project.Camera.Azimuth==panned.Azimuth || project.Camera.Target!=panned.Target)
+            throw new Exception("Right drag must orbit");
+        var before=project.Camera;
+        Press(at,MouseButton.Middle,0);Release(at-new Point(0,100),0);
+        if(project.Camera.Distance!=Cad.Zoom(before,2,1).Distance || Screen(zoomAnchor) is not Point anchored || Distance(anchored-at)>.05)
+            throw new Exception("Middle drag must zoom at the original cursor position");
+        ZoomAt(ZoomTarget(at),-2);
+        if(Vector3.Distance(before.Eye,project.Camera.Eye)>.001f)throw new Exception("Inconsistent wheel and drag zoom");
+        Switch(Tool.Panels);Begin("panel");
+        Press(center,MouseButton.Left,0);DragTo(at,0);Release(center,0);
+        if(project.Units.Count!=0 || dirty)throw new Exception("Pan placed a panel after returning to the start");
+        Press(center,MouseButton.Left,0);Release(center,0);
+        if(project.Units.Count!=1)throw new Exception("Click failed to place a panel");
+        Begin("select");
+        var item=project.Units.Single();
+        var hit=Screen(item.Front(project.Surface(item)).Center)!.Value;
+        var camera=project.Camera;
+        Press(hit,MouseButton.Left,0);Release(hit+new Point(24,0),0);
+        if(project.Units.Single()==item || project.Camera!=camera)throw new Exception("Part drag panned or failed to move");
+    }
+
     internal async Task Verify()
     {
+        VerifyNavigation();
+        if(!Load(Path.Combine(PortableApp.Samples,"Wiring practice.solar"),true))throw new Exception(status.Text);
+        var equipment=new BoardWindow(project,1);
+        if(OperatingSystem.IsWindows())
+        {
+            equipment.WindowStartupLocation=WindowStartupLocation.Manual;
+            equipment.Position=new PixelPoint(-4200,-3000);
+            equipment.ShowActivated=false;equipment.ShowInTaskbar=false;
+        }
+        var dialog=equipment.ShowDialog(this);
+        await Task.Delay(160);
+        await equipment.VerifyBoard();
+        equipment.Close();
+        await dialog;
+        Switch(Tool.Wiring);
+        Point Tip(int id,bool plus)=>Screen(Leads().Single(l=>l.Panel.Id==id && l.Plus==plus).Point)!.Value;
+        var from=Tip(2,true);var to=Tip(3,false);
+        var eye=project.Camera;
+        Press(from,MouseButton.Left,0);DragTo(to,0);Release(to,0);
+        if(project.Camera!=eye || project.Cables.Count!=2)throw new Exception("Plug drag failed or panned the camera");
+        var cable=project.Cables.Last();
+        var joint=Screen(project.Joints(cable,project.WirePath(cable)).First().Center)!.Value;
+        Press(joint,MouseButton.Right,0);DragTo(joint+new Point(10,0),0);Release(joint,0);
+        if(project.Cables.Count!=2)throw new Exception("Orbit disconnected a cable");
+        Press(joint,MouseButton.Right,0);Release(joint,0);
+        if(project.Cables.Count!=1)throw new Exception("Right click failed to disconnect");
+        if(!Load(Path.Combine(PortableApp.Samples,"Adjustable frames.solar"),true))throw new Exception(status.Text);
+        Switch(Tool.Mounts);Begin("end");
+        foreach(var label in new[]{"End clamp","Frame bolt"})
+        {
+            var point=guideLayer.Dots.First(d=>tracks!.SystemFor(d.Site!.Key).Fixed()==(label=="Frame bolt")).Position;
+            HoverClamp(point);
+            if(guideLayer.Hover?.Label!=label)throw new Exception("Incorrect fastener label");
+        }
         foreach(var sample in Directory.GetFiles(PortableApp.Samples,"*.solar")){
             if(!Load(sample,true))throw new Exception(status.Text);
             foreach(var tab in Enum.GetValues<Tool>()){Switch(tab);MakeScene();}
@@ -290,12 +448,23 @@ internal sealed partial class PortableWindow:Window
         Edit(()=>project.Units.Add(next));
         if(project.Units.Count!=4)throw new Exception("Could not align adjacent module");
         History(false);History(true);Switch(Tool.Mounts);
-        var tracks=new ClampTracks(project);
-        var mid=tracks.Runs.SelectMany(r=>tracks.Guides(r,true)).First(tracks.CanSeat);
-        Edit(()=>project.Clamps.Add(new(mid.Key,true,tracks.SystemFor(mid.Key))));
-        if(project.Clamps.Count!=1)throw new Exception("No seated clamp");
+        Begin("mid");
+        var dot=guideLayer.Dots.First(d=>d.Site!=null && tracks!.CanSeat(d.Site));
+        HoverClamp(dot.Position);
+        if(guideLayer.Hover?.Label!="Mid clamp")throw new Exception("Missing clamp label");
+        HoverClamp(null);
+        if(guideLayer.Hover!=null)throw new Exception("Stale clamp label");
+        Press(dot.Position,MouseButton.Left,0);
+        DragTo(dot.Position+new Point(30,20),0);Release(dot.Position,0);
+        if(project.Clamps.Count!=0)throw new Exception("Pan placed an unintended clamp");
+        Press(dot.Position,MouseButton.Left,0);Release(dot.Position,0);
+        if(project.Clamps.Count!=1 || project.Clamps[0].Seated)throw new Exception("Click did not place a loose clamp");
+        Begin("seat");
+        var head=guideLayer.Dots.First().Position;
+        Press(head,MouseButton.Left,0);Release(head,0);
+        if(project.Clamps.Count!=1 || !project.Clamps[0].Seated)throw new Exception("No seated clamp");
         for(int i=0;i<200 && painting;i++)await Task.Delay(100);
         if(bitmap==null || painting)throw new Exception("No rendered viewport");
-        dirty=false;Console.WriteLine("Window, inspector, examples, alignment, undo, clamp and viewport verified.");
+        dirty=false;Console.WriteLine("Window, inspector, examples, alignment, undo, hover, clamps, pan, orbit, zoom, part drag, wiring and viewport verified.");
     }
 }

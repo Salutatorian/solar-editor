@@ -213,7 +213,7 @@ internal sealed partial class PortableWindow : Window
         var mounts=IList(choices.Select(o=>o.Name).ToArray(),index);IAdd(mounts);
         mounts.SelectionChanged+=(_,_)=>{
             if(mounts.SelectedIndex<0)return;
-            rack=choices[mounts.SelectedIndex].Mount;mode="select";BuildInspector();
+            rack=choices[mounts.SelectedIndex].Mount;mode="select";Refresh();
         };
         INote($"{choices.Length} compatible {(choices.Length==1?"preset":"presets")}   ·   {ClampHardware.SystemOf(edit.Type).Label()}");
         var lift=IField("Edge clearance (m)",edit.Lift);

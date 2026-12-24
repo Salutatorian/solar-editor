@@ -18,11 +18,14 @@ sealed class SoftwareRenderer
     float daylight,intensity,pixel;
     bool cast;
 
-    public byte[] Draw(Scene scene,Project project,int width,int height,bool shadows=true)
+    public byte[] Draw(Scene scene,Project project,int width,int height,bool shadows=true,byte[]? reuse=null)
     {
         if(width<=0 || height<=0)return [];
         int size=checked(width*height);
-        var image=GC.AllocateUninitializedArray<byte>(checked(size*4));
+        // The viewport copies pixels before it queues another frame, so it can
+        // lend the same backing array for both moving and full-size frames.
+        int bytes=checked(size*4);
+        var image=reuse!=null && reuse.Length>=bytes?reuse:GC.AllocateUninitializedArray<byte>(bytes);
         if(depth.Length<size){depth=new float[size];hits=new int[size];}
         if(projected.Length<scene.Vertices.Count)projected=new Vector3[scene.Vertices.Count];
         var camera=project.Camera;

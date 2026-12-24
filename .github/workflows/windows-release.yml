@@ -46,7 +46,7 @@ jobs:
             $name = if ($flavor -eq 'light') { 'SolarEditor-Light.exe' } else { 'SolarEditor.exe' }
             $zip = if ($flavor -eq 'light') { 'SolarEditor-Light.zip' } else { 'SolarEditor-Windows.zip' }
             Copy-Item -LiteralPath $binary -Destination (Join-Path dist $name)
-            Copy-Item -LiteralPath README.md,WINDOWS.md,CONTRIBUTING.md,REFERENCES.md,MOUNT-FIT.md,ROOF-REFERENCES.md,COVERINGS.md,CLAMPS.md,NOTICE.txt,LICENSE -Destination $folder
+            Copy-Item -LiteralPath README.md,CHANGELOG.md,WINDOWS.md,CONTRIBUTING.md,REFERENCES.md,MOUNT-FIT.md,ROOF-REFERENCES.md,COVERINGS.md,CLAMPS.md,EQUIPMENT.md,INVERTERS.md,STORAGE.md,POWER.md,RACKS.md,APPLIANCES.md,NOTICE.txt,LICENSE -Destination $folder
             Copy-Item -LiteralPath Catalog,Examples,docs -Destination $folder -Recurse
             Compress-Archive -Path "$folder/*" -DestinationPath (Join-Path dist $zip)
           }
@@ -105,6 +105,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/releases
       - uses: actions/download-artifact@v7
         with:
           pattern: desktop-*
@@ -119,5 +123,12 @@ jobs:
       - name: Publish stable release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        run: |
+          notes=".github/releases/$GITHUB_REF_NAME.md"
+          options=(--generate-notes)
+          if [[ -s "$notes" ]]; then
+            options=(--notes-file "$notes")
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Solar Editor ${GITHUB_REF_NAME#v}" "${options[@]}"
 

@@ -80,7 +80,7 @@ partial class Studio
         }
         return picked;
     }
-    void BeginWire(Point cursor)
+    bool BeginWire(Point cursor)
     {
         ResetWire();dragged=FreeAt(cursor);
         wireStart=cursor;wireStartView=project.Camera;wireTravelled=false;
@@ -92,9 +92,10 @@ partial class Studio
             InitWirePlane(cursor,part.Center,project.Surface(project.Ends(part.Cable).A));
             PreviewCoupling(part.Joint>=0);
         }
-        else {Notice("Drag a plug, connector or cable. Right-click to disconnect.");return;}
+        else return false;
         if(!flying)BeginGesture(Gesture.Wire,MouseButton.Left,cursor);
         WireMove(cursor);
+        return true;
     }
     Cable Connection(Plug a,Plug b)=>a.Plus?new(a.Unit.Id,b.Unit.Id,Extra,[..guides]):
         new(b.Unit.Id,a.Unit.Id,Extra,guides.AsEnumerable().Reverse().ToList());
@@ -191,39 +192,29 @@ partial class Studio
 
     // Only small polarity markings are screen-space. All cables, loose ends,
     // contacts, glands and couplings are meshes in the depth-tested scene.
+    readonly Pen signOutline=GuidePen(White,4.1),signInk=GuidePen(Ink,1.8);
     void DrawLeads()
     {
-        if(!showSigns)return;
-        var drawing=new DrawingGroup();
-        using(var dc=drawing.Open())
+        using var dc=guidesLayer.Open();
+        void Sign(PlugPose plug)
         {
-            var outline=new Pen(White,4.1);var ink=new Pen(Ink,1.8);
-            void Sign(PlugPose plug)
+            if(Screen(plug.Tip) is not Point p || Screen(plug.Gland) is not Point q)return;
+            if(p.X<0 || p.Y<0 || p.X>viewport.ActualWidth || p.Y>viewport.ActualHeight)return;
+            var arm=p-q;
+            if(arm.LengthSquared<.00001)arm=new(1,0);
+            var cross=new System.Windows.Vector(-arm.Y,arm.X);
+            cross.Normalize();
+            double offset=Math.Clamp(12+arm.Length*.22,13,80);
+            Point mark=q+.48*arm+cross*offset;
+            var h=new System.Windows.Vector(4,0);var v=new System.Windows.Vector(0,4);
+            void Draw(Pen pen)
             {
-                if(Screen(plug.Tip) is not Point p || Screen(plug.Gland) is not Point q)return;
-                if(p.X<0 || p.Y<0 || p.X>viewport.ActualWidth || p.Y>viewport.ActualHeight)return;
-                var arm=p-q;
-                if(arm.LengthSquared<.00001)arm=new(1,0);
-                var cross=new System.Windows.Vector(-arm.Y,arm.X);
-                cross.Normalize();
-                double offset=Math.Clamp(12+arm.Length*.22,13,80);
-                Point mark=q+.48*arm+cross*offset;
-                var h=new System.Windows.Vector(4,0);var v=new System.Windows.Vector(0,4);
-                void Draw(Pen pen)
-                {
-                    dc.DrawLine(pen,mark-h,mark+h);
-                    if(plug.Plus)dc.DrawLine(pen,mark-v,mark+v);
-                }
-                Draw(outline);Draw(ink);
+                dc.DrawLine(pen,mark-h,mark+h);
+                if(plug.Plus)dc.DrawLine(pen,mark-v,mark+v);
             }
-            foreach(var part in shownPlugs)Sign(part);
-            if(heldPose is PlugPose current)Sign(current);
+            Draw(signOutline);Draw(signInk);
         }
-        if(drawing.Bounds.IsEmpty)return;
-        drawing.Freeze();
-        var layer=new Image{Source=new DrawingImage(drawing),IsHitTestVisible=false};
-        Canvas.SetLeft(layer,drawing.Bounds.X);Canvas.SetTop(layer,drawing.Bounds.Y);
-        overlay.Children.Add(layer);
+        foreach(var part in shownPlugs)Sign(part);
+        if(heldPose is PlugPose current)Sign(current);
     }
-
 }

@@ -12,9 +12,29 @@ sealed class Renderer : IDisposable
 {
     readonly NativeWindow window;
     readonly int vao, vbo, ebo, shader, resolve, sky;
-    readonly int scene, color, depth, image, finalColor;
-    int count, width, height;
-    WriteableBitmap? bitmap;
+    int count,boardMaterial,boardResolve;
+    // Keep interactive and supersampled render targets independent. Crossing
+    // between a drag and its final view should never reallocate the large buffers.
+    sealed class Target
+    {
+        public readonly int Scene=GL.GenFramebuffer(), Color=GL.GenTexture(), Depth=GL.GenTexture();
+        public int Image, FinalColor;
+        public WriteableBitmap? Bitmap;
+        public WriteableBitmap Prepare(int w,int h,int scale)
+        {
+            if(Bitmap?.PixelWidth==w && Bitmap.PixelHeight==h)return Bitmap;
+            GL.BindFramebuffer(FramebufferTarget.Framebuffer,Scene);
+            Attach(Color,w*scale,h*scale);Attach(Depth,w*scale,h*scale,true);Check();
+            if(scale==2)
+            {
+                if(Image==0){Image=GL.GenFramebuffer();FinalColor=GL.GenTexture();}
+                GL.BindFramebuffer(FramebufferTarget.Framebuffer,Image);
+                Attach(FinalColor,w,h);Check();
+            }
+            return Bitmap=new WriteableBitmap(w,h,96,96,PixelFormats.Bgra32,null);
+        }
+    }
+    Target? interactive, refined;
     const int ShadowSize = 2048;
     int shadowBuffer, shadowTexture, shadowProgram, groundIndices;
     Vector3 casterCenter, cachedSun;
@@ -60,8 +80,6 @@ sealed class Renderer : IDisposable
         shader=owner?.shader??ProgramFor(VertexSource,Fragment);
         resolve=owner?.resolve??ProgramFor(FlatVertex,Composite);
         sky=owner?.sky??ProgramFor(FlatVertex,SkyFragment);
-        scene=GL.GenFramebuffer(); color=GL.GenTexture(); depth=GL.GenTexture();
-        image=GL.GenFramebuffer(); finalColor=GL.GenTexture();
     }
     static void Check()
     {
@@ -134,12 +152,15 @@ sealed class Renderer : IDisposable
         GL.BindTexture(TextureTarget.Texture2D,handle);
         GL.Uniform1(GL.GetUniformLocation(program,name),unit);
     }
-    void UpdateShadowMap(Vector3 sun)
+    void UpdateShadowMap(Vector3 sun,bool board)
     {
         if(cachedSun==sun) return;
         if(shadowBuffer==0)
         {
-            shadowProgram=ProgramFor(VertexSource,"#version 330 core\nvoid main(){}");
+            // Selection corners belong to the overlay. Keep them out of the board's depth map.
+            shadowProgram=ProgramFor(VertexSource,board?
+                "#version 330 core\nflat in int K;void main(){if(K==12)discard;}":
+                "#version 330 core\nvoid main(){}");
             shadowBuffer=GL.GenFramebuffer();
             shadowTexture=GL.GenTexture();
             GL.BindFramebuffer(FramebufferTarget.Framebuffer,shadowBuffer);
@@ -163,39 +184,51 @@ sealed class Renderer : IDisposable
         GL.DrawElements(PrimitiveType.Triangles,count-groundIndices,DrawElementsType.UnsignedInt,
             (IntPtr)(groundIndices*sizeof(int)));
         resting?.DrawWiring();
+        if(board)held?.DrawWiring();
         GL.BindVertexArray(vao);
         cachedSun=sun;
     }
 
-    public WriteableBitmap Draw(Project p,int w,int h,bool quality,bool shadows=true,bool studio=false)
+    public WriteableBitmap Draw(Project p,int w,int h,bool quality,bool shadows=true,bool studio=false) =>
+        DrawFrame(p,w,h,quality,shadows,studio,false);
+
+    WriteableBitmap DrawFrame(Project p,int w,int h,bool quality,bool shadows,bool studio,bool board)
     {
         window.MakeCurrent();
         GL.BindVertexArray(vao);
         int scale=quality && (long)w*h<3500000?2:1;
         int sw=w*scale,sh=h*scale;
-        if(width!=sw || height!=sh || bitmap?.PixelWidth!=w || bitmap.PixelHeight!=h)
+        var target=scale==2 ? refined??=new Target() : interactive??=new Target();
+        var bitmap=target.Prepare(w,h,scale);
+        Render(p,w,h,scale,sw,sh,shadows,studio,board,target);
+        bitmap.Lock();
+        try
         {
-            width=sw; height=sh;
-            GL.BindFramebuffer(FramebufferTarget.Framebuffer,scene);
-            Attach(color,sw,sh); Attach(depth,sw,sh,true); Check();
-            if(scale==2)
-            {
-                GL.BindFramebuffer(FramebufferTarget.Framebuffer,image);
-                Attach(finalColor,w,h); Check();
-            }
-            bitmap=new WriteableBitmap(w,h,96,96,PixelFormats.Bgra32,null);
+            GL.ReadPixels(0,0,w,h,OpenTK.Graphics.OpenGL4.PixelFormat.Bgra,PixelType.UnsignedByte,bitmap.BackBuffer);
+            bitmap.AddDirtyRect(new(0,0,w,h));
         }
+        finally {bitmap.Unlock();}
+        return bitmap;
+    }
+    void Render(Project p,int w,int h,int scale,int sw,int sh,bool shadows,bool studio,bool board,Target target)
+    {
         var view=p.Camera;
         var light=p.Sun.At();
-        var sun=studio ? Vector3.Normalize(new Vector3(-.41f,.74f,.53f)) : light.Sun;
+        var sun=board ? Vector3.Normalize(new Vector3(-.25f,.39f,1)) : studio ? Vector3.Normalize(new Vector3(-.41f,.74f,.53f)) : light.Sun;
         float strength=studio ? 1 : sun.Y>0 ? Math.Clamp(light.Dni/850,0,1.35f) : 0;
-        bool cast=shadows && !studio && strength>0 && casterRadius>0;
+        bool cast=shadows && (!studio || board) && strength>0 && casterRadius>0;
+        if(board && boardMaterial==0)
+        {
+            boardMaterial=ProgramFor(VertexSource,BoardFragment);
+            boardResolve=ProgramFor(FlatVertex,BoardComposite);
+        }
+        int shader=board?boardMaterial:this.shader;
         var matrix=view.Matrix(w/(float)h);
         if(scale==1)matrix*=Matrix4x4.CreateScale(1,-1,1);
         GL.Enable(EnableCap.DepthTest);
-        if(cast) UpdateShadowMap(sun);
+        if(cast) UpdateShadowMap(sun,board);
         GL.ClearColor(.87f,.87f,.87f,1);
-        GL.BindFramebuffer(FramebufferTarget.Framebuffer,scene);
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer,target.Scene);
         GL.Viewport(0,0,sw,sh);
         GL.Clear(ClearBufferMask.ColorBufferBit|ClearBufferMask.DepthBufferBit);
         if(!studio)
@@ -216,48 +249,50 @@ sealed class Renderer : IDisposable
         GL.UseProgram(shader);
         Matrix(shader,"vp",matrix);
         Vec(shader,"sun",sun); Vec(shader,"eye",view.Eye);
-        GL.Uniform1(GL.GetUniformLocation(shader,"intensity"),strength);
+        if(!board)GL.Uniform1(GL.GetUniformLocation(shader,"intensity"),strength);
         GL.Uniform1(GL.GetUniformLocation(shader,"shadowTexel"),cast ? casterRadius*2/ShadowSize : 0);
         if(cast) Matrix(shader,"sunVP",sunMatrix);
         Texture(shader,1,"shadow",cast ? shadowTexture : 0);
         int skip=studio ? groundIndices : 0;
         GL.DrawElements(PrimitiveType.Triangles,count-skip,DrawElementsType.UnsignedInt,(IntPtr)(skip*sizeof(int)));
-        if(!studio)
-        {
-            resting?.DrawWiring();
-            held?.DrawWiring();
-            GL.BindVertexArray(vao);
-        }
+        if(!studio)resting?.DrawWiring();
+        held?.DrawWiring();
+        GL.BindVertexArray(vao);
         if(scale==2)
         {
-            GL.BindFramebuffer(FramebufferTarget.Framebuffer,image);
+            GL.BindFramebuffer(FramebufferTarget.Framebuffer,target.Image);
             GL.Disable(EnableCap.DepthTest);
             GL.Viewport(0,0,w,h);
+            int resolve=board?boardResolve:this.resolve;
             GL.UseProgram(resolve);
-            Texture(resolve,0,"albedo",color);
+            Texture(resolve,0,"albedo",target.Color);
+            if(board)
+            {
+                Texture(resolve,1,"depth",target.Depth);
+                GL.Uniform1(GL.GetUniformLocation(resolve,"pixelScale"),2f/new Vector3(matrix.M12,matrix.M22,matrix.M32).Length());
+            }
             GL.DrawArrays(PrimitiveType.Triangles,0,3);
         }
-        bitmap.Lock();
-        try
-        {
-            GL.ReadPixels(0,0,w,h,OpenTK.Graphics.OpenGL4.PixelFormat.Bgra,PixelType.UnsignedByte,bitmap.BackBuffer);
-            bitmap.AddDirtyRect(new(0,0,w,h));
-        }
-        finally {bitmap.Unlock();}
-        return bitmap;
     }
     // One GL context and shader set, separate vertex and image buffers for the inspector.
     // Switching hardware must not disturb the layout mesh or its cached shadow map.
-    public WriteableBitmap DrawAttachment(Scene mesh,View view,int w,int h)
+    public void AttachmentCables(Scene? mesh,bool refreshShadows=true)
     {
         inset??=new Renderer(this);
+        inset.WiringLayer(mesh,true);
+        if(refreshShadows)inset.cachedSun=Vector3.Zero;
+    }
+    public WriteableBitmap DrawAttachment(Scene mesh,View view,int w,int h,bool board=false,bool interactive=false)
+    {
+        inset??=new Renderer(this);
+        if(!board)inset.WiringLayer(null,true);
         if(insetMesh!=mesh)
         {
             inset.Upload(mesh);
             insetMesh=mesh;
         }
         partScene.Camera=view;
-        return inset.Draw(partScene,w,h,true,false,true);
+        return inset.DrawFrame(partScene,w,h,!interactive,shadows:board,studio:true,board:board);
     }
     public void Dispose() => window.Dispose();
 
@@ -399,6 +434,92 @@ sealed class Renderer : IDisposable
             frag=vec4(K==11?c:vec3(gray),1.);
         }
         """;
+    // The equipment workbench is lit independently of the site, in board-local
+    // coordinates. The shadow kernel follows the receiver plane across each
+    // sample so the wide light does not stripe sloped casing or cylinder walls.
+    const string BoardFragment="""
+        #version 330 core
+        in vec3 P,N,C;
+        flat in int K;
+        out vec4 frag;
+        uniform vec3 eye,sun;
+        uniform float shadowTexel;
+        uniform sampler2DShadow shadow;
+        uniform mat4 sunVP;
+
+        float exposure(vec3 n,float facing){
+            if(shadowTexel<=0. || facing<.05)return 1.;
+            vec3 q=(sunVP*vec4(P+n*shadowTexel*(.2+1.1*sqrt(1.-facing*facing)),1.)).xyz;
+            q.xy=.5*q.xy+.5;
+            vec3 slope=mat3(sunVP)*n;
+            vec2 tilt=-.5*slope.xy/slope.z;
+            vec2 pixel=1./vec2(textureSize(shadow,0));
+            float light=texture(shadow,q);
+            vec2 axis=vec2(.924,.383);
+            for(int i=1;i<=12;i++){
+                vec2 d=axis*pixel*(.5+.26*float(i));
+                light+=texture(shadow,q+vec3(d,dot(d,tilt)));
+                axis=mat2(-.737,.675,-.675,-.737)*axis;
+            }
+            return light/13.;
+        }
+        void main(){
+            if(K==12){frag=vec4(vec3(.04),1.);return;}
+            vec3 n=normalize(N),v=normalize(eye-P),r=reflect(-v,n);
+            float facing=clamp(dot(n,sun),0.,1.);
+            float light=exposure(n,facing);
+            float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
+            float key=pow(max(0.,dot(r,sun)),12.);
+            float bounce=pow(max(0.,dot(r,normalize(vec3(.89,.24,.39)))),8.);
+            float paint=dot(C,vec3(.299,.587,.114));
+            float fill=.51+.155*n.y+.115*n.z+.03*n.x;
+            float diffuse=fill+.305*light*facing;
+            float level=paint*diffuse+.053*key*light+.09*bounce+.065*rim;
+            if(K==10 || K==11){
+                // Tinted labels share the jacket material. Only curved surfaces
+                // pick up the two strips of reflected light along the insulation.
+                float roundness=smoothstep(0.,.005,length(fwidth(n)));
+                float strip=pow(max(0.,1.-abs(r.y-.55)),5.);
+                float gloss=(.31*key+.07*strip)*light+.15*bounce+.08*rim;
+                frag=vec4(C*diffuse+roundness*gloss,1.);
+            }else frag=vec4(vec3(level),1.);
+        }
+        """;
+
+    // Opposing differences of inverse depth cancel on a tilted plane. Darken
+    // only the recessed side of a joint, attenuating distant obstructions.
+    const string BoardComposite="""
+        #version 330 core
+        in vec2 uv;
+        out vec4 frag;
+        uniform sampler2D albedo,depth;
+        uniform float pixelScale;
+        float obscurance(vec2 offset,float z,float range){
+            float dz=(z-texture(depth,uv+offset).r)/range;
+            return clamp(dz,-1.,1.)/(1.+.1*abs(dz));
+        }
+        void main(){
+            vec3 color=texture(albedo,uv).rgb;
+            vec2 texel=1./vec2(textureSize(depth,0));
+            float z=texture(depth,uv).r;
+            float ao=0.;
+            if(z<1.){
+                // Rotate the spiral per pixel to avoid repeated outlines on straight edges.
+                float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+                vec2 axis=vec2(cos(jitter*3.14159),sin(jitter*3.14159));
+                for(int i=0;i<12;i++){
+                    float t=float(i)+jitter;
+                    float radius=2.+.18*t*t;
+                    vec2 d=texel*axis*radius;
+                    float range=max(.000001,(1.-z)*texel.y*radius*pixelScale);
+                    ao+=max(0.,obscurance(d,z,range)+obscurance(-d,z,range));
+                    axis=mat2(.362,.932,-.932,.362)*axis;
+                }
+            }
+            frag=vec4(color*(1.-.026*ao),1.);
+        }
+        """;
+
     const string FlatVertex="""
         #version 330 core
         out vec2 uv;

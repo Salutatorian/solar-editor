@@ -1,6 +1,6 @@
 Solar Editor third-party notices
 Open-Meteo and GeoNames data, CC BY 4.0. https://open-meteo.com/ https://www.geonames.org/ https://creativecommons.org/licenses/by/4.0/
-SAM CEC module library - selected fields and estimated dimensions
+SAM CEC module and inverter libraries - selected fields and estimated dimensions
 BSD 3-Clause License
 
 Copyright (c) 2017, 2022 Alliance for Energy Innovation, LLC

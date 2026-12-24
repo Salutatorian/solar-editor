@@ -2,7 +2,7 @@
 
 Build a solar array one part at a time. Lay rails across a roof, line up the panels, then look underneath to connect the leads. Move the sun from morning to evening and see which panels fall into shade.
 
-[**Download Solar Editor**](https://github.com/Salutatorian/solar-editor/releases/latest) · [Report a bug](https://github.com/Salutatorian/solar-editor/issues/new/choose) · [Windows guide](WINDOWS.md) · [Contribute](CONTRIBUTING.md)
+[**Download Solar Editor**](https://github.com/Salutatorian/solar-editor/releases/latest) · [Illustrated changelog](CHANGELOG.md) · [Report a bug](https://github.com/Salutatorian/solar-editor/issues/new/choose) · [Windows guide](WINDOWS.md) · [Contribute](CONTRIBUTING.md)
 
 ![A 22-panel solar array arranged around a courtyard roof in the Windows editor](docs/images/courtyard.png)
 
@@ -21,13 +21,25 @@ The smaller [Windows Light ZIP](https://github.com/Salutatorian/solar-editor/rel
 
 ## A first project
 
-1. Open **Rail practice** from the examples. On Windows, choose **File → Open** and browse to the extracted Examples folder.
+1. Open **Rail practice** from **File → Examples** on Windows or **Examples** on Linux and macOS.
 2. In **Panels**, start placing a bare panel. Hold **Shift** beside the first frame to line up the edge. Press **Esc** when finished.
 3. In **Mounts**, place a mid clamp at the joint, then seat it. Use **Clamp contact** to inspect a close-up.
 4. Open **Wiring practice**. In **Wiring**, drag a free positive plug to a negative plug. Try a longer extension if the leads fall short. Right-click a cable to disconnect it.
 5. Change the hour under **Sun** and compare the estimated output in **Stats**. Save a copy as a `.solar` file.
 
-Right-drag to orbit, middle-drag to pan, and scroll to zoom. Delete or Backspace removes a selection. Use Ctrl+Z to undo, or Command+Z on Mac.
+Left-drag empty space to pan, right-drag to orbit, and scroll or drag the middle button vertically to zoom. Delete or Backspace removes a selection. Use Ctrl+Z to undo, or Command+Z on Mac.
+
+## Equipment board
+
+Open **Appliance practice** to run a mini-split, window AC, heater and finishing sander from one simulated solar system. On Mac or Linux, click **Equipment** after opening the example. In **Power**, select **Heater** and switch to low heat. Watch the AC demand fall and check whether the batteries are still discharging. The [illustrated changelog](CHANGELOG.md) shows the four new controls and the equipment board.
+
+Open **Power practice** for an EG4 18kPV, or **Hybrid practice** for a 12kPV. Choose **Equipment → Power** to watch a wired three-battery rack charge, try the appliance switches and advance the simulated day. See [Power and controls](POWER.md) for assumptions and supported hardware. These examples require 0.10.1 or later. They run at 1× by default. Use **Pause** to hold the clock or switch **Power variation** off for fixed appliance loads.
+
+Try **RV practice** and **House practice** to compare a mixed-outlet box with a separate split-phase home panel. The [appliance guide](APPLIANCES.md) describes household loads, the TT-30 cord and the Level 2 charging scenario.
+
+Open **Wireway practice** and choose **Equipment** to inspect an EG4 6000XP and move the local cables. The [board guide](EQUIPMENT.md) covers dragging a jacket into a trough and setting up the invisible link to the roof. This feature requires version 0.9 or later.
+
+![Open service compartment and a pair of local cables in a covered channel with the lid removed](docs/images/wireway.png)
 
 ## Inside the editor
 
@@ -47,12 +59,19 @@ The screenshots above show the Windows edition.
 
 The portable edition uses Avalonia and software rendering. It shares the Windows project format, solar calculations, catalog, placement rules and cable model. Open **Examples → Separate roofs** to try the Sydney layout shown here. Choose **Sun**, change the time, then select **Use clear sky**.
 
-Windows has additional tools for drawing and tracing custom roof outlines, detailed hardware previews, wire guides and in-app updates. The portable edition opens existing custom roofs and offers editable presets. Use GitHub Releases for portable updates.
+Windows has additional tools for drawing and tracing custom roof outlines, detailed hardware previews and wire guides. The portable edition opens existing custom roofs and offers editable presets.
+
+## Getting updates
+
+Windows 0.8.0 and later can check for stable releases on startup. Use **Updates → Save and check**, then **Download** and **Install**. Only the executable changes. From 0.10.2, the new examples also travel inside the executable. **File → Examples** starts a fresh copy, leaving your projects and extracted examples alone.
+
+Mac and Linux users on 0.8.0 can get this update from [GitHub Releases](https://github.com/Salutatorian/solar-editor/releases/latest). From 0.10.2, **Updates** can check for a newer release and open the download page. Quit the app, unpack the matching archive and replace the application. Keep personal projects outside the application folder. On all platforms, turn off the startup check in **Updates** to check manually.
 
 ## Data and limits
 
 - Includes 22,244 panel entries. Estimated sizes and incomplete rear specifications are marked in the catalog. A missing frame depth uses an illustrative 44 mm default.
 - Projects are stored locally. Location searches and weather requests use online services. Optional manufacturer images on Windows are fetched from their source sites.
+- [Equipment and wireways](EQUIPMENT.md) covers the EG4 example, the [inverter catalog](INVERTERS.md), [storage and protection](STORAGE.md), short string links and local cable routing. Equipment projects require version 0.9 or later.
 - This is a layout simulator. Check [roof coverings](COVERINGS.md), [attachment rules](MOUNT-FIT.md), [clamp geometry](CLAMPS.md), [regional roof examples](ROOF-REFERENCES.md) and [sources](REFERENCES.md) for the model assumptions. A simulated fit does not certify structural strength, electrical safety or a manufacturer-approved installation.
 
 ## Build from source

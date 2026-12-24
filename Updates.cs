@@ -291,6 +291,10 @@ partial class Studio
         page.Children.Add(Text($"Solar Editor {GitHubUpdates.Current}  •  {GitHubUpdates.Asset}",14,true));
         page.Children.Add(new TextBlock { Text="GitHub repository (owner/repository)", Margin=new(0,16,0,3) });
         page.Children.Add(repo);
+        if(fixedRepo && GitHubUpdates.ValidRepository(current.Repository))
+            page.Children.Add(Btn("Release notes and downloads",()=>Attempt(()=>
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    $"https://github.com/{current.Repository}/releases/latest"){UseShellExecute=true}))));
         var trust = new CheckBox { Content="I trust this repository to supply executable updates",
             IsChecked=current.Repository.Length>0, Margin=new(1,8,0,0) };
         if (!fixedRepo) page.Children.Add(trust);

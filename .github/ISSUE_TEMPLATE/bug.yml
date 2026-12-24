@@ -6,7 +6,7 @@ body:
     id: platform
     attributes:
       label: App version, operating system and processor
-      placeholder: Solar Editor 0.8.0, macOS 15, Apple M2
+      placeholder: Solar Editor 0.10.2, macOS 15, Apple M2
     validations:
       required: true
   - type: textarea

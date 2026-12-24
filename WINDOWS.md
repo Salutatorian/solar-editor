@@ -6,7 +6,7 @@ To try the wiring controls immediately, open **Examples → Wiring practice.sola
 
 ## Layout
 
-The toolbar follows the build order **Roof → Mounts → Panels → Wiring**. To start from hardware, choose **Mounts → Place rack**, click a surface, and press Esc. Then select the rack in **Panels** and choose **Fit panel to rack**.
+The toolbar follows the build order **Roof → Mounts → Panels → Wiring → Equipment**. To start from hardware, choose **Mounts → Place rack**, click a surface, and press Esc. Then select the rack in **Panels** and choose **Fit panel to rack**.
 
 Open **Examples → Separate roofs.solar** to explore three faces meeting along a split ridge and a separate wing. This example uses the Sydney solar clock and 19 bare panels.
 
@@ -32,7 +32,13 @@ Open **Examples → Courtyard.solar** for an editable U-shaped outline and loose
 
 - **Sun → Set local time · clear sky** enables a date picker and minute slider. Drag to preview shadows, then release to commit once. Try **09:00**, **13:00**, **15:00**, **16:00**, **17:00** or **18:00**. Type **1547** or **15:47** and press Enter for a specific time. Output updates on release. City searches use the supplied time zone. Coordinates use the offset you enter. A weather snapshot keeps its own timestamp and offset.
 
+## Equipment
+
+Open **EG4 practice.solar** and choose **Equipment**. Double-click a case to expose or cover the terminals. The [equipment guide](EQUIPMENT.md) covers local cables, wireways and project compatibility.
+
 ## Mounts and clamps
+
+Hover over a placement marker to identify the offered end clamp, mid clamp or fastener.
 
 - Set **Panels → Frame (mm)** to the panel's frame depth. If the catalog entry lacks this measurement the editor uses a 44 mm illustrative frame. Changing the frame adjusts the top lip, clamp and bolt while retaining the rear wire positions. A project with one panel model opens with that model selected for new panels.
 - In **Examples → Clamp contact.solar**, a mid clamp rests across two matching 35 mm example frames. **Mounts → Seat clamp** lowers the bolt head and locks the contact. Both loose and seated jaws touch the frame. A single rigid mid clamp needs level rims on both sides. For unequal rim heights, use compatible independent supports. **Fit all** shows the entire project.
@@ -65,7 +71,8 @@ In **Edit → Settings**, choose **CAD** (default) or **Flight** as the startup 
 | Control | Action |
 |---|---|
 | Right drag / wheel | Orbit / zoom in CAD |
-| Middle drag or Shift + right drag | Pan in CAD |
+| Left drag on empty space or Shift + right drag | Pan in CAD |
+| Middle drag up or down | Zoom at the original pointer position |
 | Left click | Select or place |
 | Left drag | Move a selected item in CAD or drag a plug in Wiring |
 | WASD / mouse | Fly forward, left, backward and right / look around in flight only |
@@ -97,7 +104,9 @@ Lengths are measured from modeled box ports. The editor rejects closed strings, 
 
 Run `python tools/rear_audit.py` to export the row-by-row CSV. A question mark means missing or conflicting evidence. The underlying [rear table](Catalog/Rear.tsv) joins by exact name and source. In the upright rear view, L and R describe positive on the left or right and B describes the lower positive on the REC edge arrangement.
 
-Power uses approximate solar angles, a simplified air-mass model or current modeled weather, 12 direct-sun samples per panel, isotropic diffuse sky, ground reflectance 0.2 and a linear cell-temperature correction. Roof and panel occlusion affect estimated DC. The estimate excludes rear-side gain, inverter losses, electrical mismatch, detailed beam shadows and energy integration.
+The [equipment Power tab](POWER.md) uses the roof estimate as input to its battery and appliance model.
+
+The roof estimate uses approximate solar angles, a simplified air-mass model or current modeled weather, 12 direct-sun samples per panel, isotropic diffuse sky, ground reflectance 0.2 and a linear cell-temperature correction. Roof and panel occlusion affect estimated DC. The estimate excludes rear-side gain, inverter losses, electrical mismatch, detailed beam shadows and energy integration.
 
 The hardware previews use generic shapes and motion. Seating a clamp shows contact only. The fastener diagram enlarges thin layers for visibility. The R-XPT M8 option compares selected catalog dimensions for standard embedment in uncracked concrete with a modeled 10 mm allowance above the fixture. Fit checks cover dimensions only. Structural loads, wind uplift, anchor capacity, edge distances, waterproofing and electrical safety require separate design checks.
 
@@ -113,6 +122,8 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:UpdateVariant=lig
 ```
 
 ## Updates
+
+Each executable includes the built-in projects under **File → Examples**. Equipment examples open directly on the board. Use **Apply**, then **Save** to keep an edited copy. The updater leaves any project files and documents beside your EXE untouched. Open **Updates → Release notes and downloads** for the latest [illustrated changelog](CHANGELOG.md) and the full ZIP with updated offline guides.
 
 The bottom **Updates** control checks stable public GitHub releases. The default repository is Salutatorian/solar-editor. You can turn off automatic checks in the Updates dialog. Only use a repository you trust to distribute executable code. Automatic checks can run at startup. Choose **Download**, then **Install**. The app checks the release asset, file size, SHA-256 digest, product and version before installation. These checks rely on the configured repository and GitHub. The app prompts to save unsaved work before restart. Install from a writable directory.
 

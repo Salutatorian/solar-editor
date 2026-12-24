@@ -17,6 +17,23 @@ void Section(string name, Action run)
     Console.WriteLine($"Passed {name}");
 }
 
+Section("Bundled examples for standalone upgrades",()=>{
+    var names=Studio.ExampleNames().ToArray();
+    Check(names.Contains("Appliance practice") && names.Contains("Wiring practice"),"old and new examples bundled");
+    foreach(var name in names)
+    {
+        var p=Studio.ReadExample(name);
+        Check(p.Validate()==null && Project.Read(p.Snapshot()).Validate()==null,name+" loads and round trips");
+        if(name!="Appliance practice")continue;
+        var board=p.Equipment! with {Variations=false};
+        Check(EnergySimulation.Step(p,board,0).LoadW==3052,"all four appliance loads");
+        var heater=board.Parts.Single(d=>d.Model=="vornado-vh2");
+        var low=board.Replace(heater with{OffMask=1});
+        Check(EnergySimulation.Step(p,low,0).LoadW==2302,"low heat reduces total power by 750 W");
+        Check(Studio.ReadExample(name).Equipment!.Part(heater.Id).OffMask==0,"example source is immutable");
+    }
+});
+
 Section("Toolbar order",()=> {
     Check(Enum.GetValues<Tool>().SequenceEqual(new[]{Tool.Site,Tool.Mounts,Tool.Panels,Tool.Wiring,Tool.Sun,Tool.Stats}),
         "Mounts precedes Panels in the editor");
@@ -1363,6 +1380,267 @@ Section("Local roof image decoding", () =>
     finally { System.IO.File.Delete(file); }
 });
 Section("Cable limits, deck clearance and slack",VerifyWirePhysics);
+Section("High-resolution navigation",()=>{
+    var input=new FlightInput();
+    input.Change(Key.W,true,10.25,false);
+    Close(input.Advance(11.75,false).Distance,.00675f,1e-6f,"fractional movement");
+    Close(input.Change(Key.W,false,12.25,false).Distance,.00225f,1e-6f,"fractional release");
+    Check(input.Advance(1000,false)==default,"released camera stops");
+    Check(FlightTime.Event(100,0,0)==100 && FlightTime.Event(100,40,0)==60,"delayed key time");
+    Check(FlightTime.Event(100,int.MinValue+19,int.MaxValue-20)==60,"message clock wrap");
+    Check(!Studio.StartsDrag(new(1,1),new(3,3)) && Studio.StartsDrag(new(1,1),new(5,1)),"click vs drag");
+});
+Section("Equipment catalog, covers and terminals",()=>{
+    var catalog=EquipmentCatalog.All;
+    Check(catalog.Length>2400 && catalog.Select(x=>x.Id).Distinct().Count()==catalog.Length,"catalog IDs");
+    foreach(var d in catalog)
+    {
+        Check(d.WidthMm>0 && d.HeightMm>0 && d.DepthMm>0,"positive dimensions");
+        Check(d.Ports.Length==d.Ports.Distinct().Count() && (d.Ports.Length>0 || d.Estimated),"terminal labels");
+        if(d.Ports.Length==0)continue;
+        var spots=new HashSet<Vector3>();
+        for(int i=0;i<d.Ports.Length;i++)
+        {
+            var point=Scene.TerminalPoint(d,Vector3.Zero,i);
+            Check(spots.Add(point) && float.IsFinite(point.LengthSquared()),"unique terminals "+d.Id);
+        }
+        foreach(bool open in new[]{true,false})
+        {
+            var scene=new Scene();scene.DrawDevice(d,Vector3.Zero,open,false,open);
+            Check(scene.Vertices.Count>0 && scene.Indices.All(i=>i>=0 && i<scene.Vertices.Count),"equipment mesh "+d.Id);
+        }
+    }
+    Check(EquipmentCatalog.Find("eg4-lp4-48-v2").Ports.Length==4,"dual battery contacts");
+    Check(EquipmentCatalog.Find("inv-eg4-6000xp").Ports.Contains("PV2-"),"two independent PV inputs");
+});
+Section("Equipment hover identification",()=>{
+    var ui=new BoardSession(new Project());ui.Practice();
+    string? Body(int id)
+    {
+        var d=ui.Board.Part(id);
+        return ui.HoverLabel(ui.Projected(d.Center+Vector3.UnitZ*d.Spec.DepthMm*.0005f));
+    }
+    Check(Body(3)?.Contains("Battery breaker")==true,"practice battery switch label");
+    Check(Body(6)?.Contains("PV disconnect")==true,"practice PV switch label");
+    Check(Body(7)?.Contains("split-phase circuits")==true,"load explained");
+    Check(ui.HoverLabel(new(2,2))==null && ui.HoverLabel(new(-100,-100))==null,"no empty space labels");
+    var jack=ui.Projected(ui.Board.Part(3).Pin("DC IN +"));
+    Check(ui.HoverLabel(jack)?.Contains("DC IN +")==true,"name preserves terminal details");
+    foreach(var spec in EquipmentCatalog.All.Where(s=>s.Kind==DeviceKind.Breaker))
+    {
+        var d=new BoardPart(1,spec.Id,0,0);
+        var site=new Project();
+        site.SetEquipment(new(new(),[d],[]));
+        var view=new BoardSession(site);
+        view.Select(1);view.Fit(true);
+        var role=spec.Id switch {
+            "pv-isolator"=>"PV disconnect","battery-switch"=>"Battery disconnect",
+            _ when spec.Specs.StartsWith("PV")=>"PV breaker",
+            _ when spec.Specs.StartsWith("Battery")=>"Battery breaker",
+            _=>"AC breaker"};
+        foreach(float angle in new[]{-55f,0f,55f})
+        {
+            view.Camera=view.Camera with {Azimuth=angle};
+            var pt=d.Center+new Vector3(Math.Sign(angle)*spec.WidthMm*.0005f,0,angle==0?spec.DepthMm*.0005f:0);
+            var pos=view.Projected(pt);
+            Check(view.HoverLabel(pos)?.Contains(role)==true,"face and sides of "+spec.Id+" "+angle);
+            view.Down(pos,2);Check(view.HoverLabel(pos)==null,"hide while orbiting");view.Cancel();
+        }
+    }
+});
+Section("Board routing, wire limits, saved edits and roof references",()=>{
+    var r=Roof.Create(8,RoofStyle.Gable);
+    var p=new Project{Roofs=[r]};
+    var s=new BoardSession(p,8);
+    s.Practice();
+    Check(s.Board.Parts.Length==7 && s.Board.Wires.Length==0,"empty EG4 wiring practice");
+    var (origin,normal)=s.Board.Mount.Pose(p);
+    Check(Vector3.Dot(normal,r.South)>.999f && origin.Y<r.Height,"eave snap");
+    Vector2 At(Jack a)=>s.Projected(s.Board.Pin(a));
+    void Move(Vector2 a,Vector2 b,int button=0)
+    {
+        s.Down(a,button);s.Move(b,false);s.Up(b,false);
+    }
+    Jack plus=new(5,"PV+"), input=new(4,"PV1+");
+    Move(At(plus),At(new(4,"PV1-")));
+    Check(s.Board.Wires.Length==0,"polarity mismatch");
+    Move(At(plus),At(new(1,"BAT+")));
+    Check(s.Board.Wires.Length==0,"PV and battery isolated");
+    Move(At(plus),At(new(7,"L1")));
+    Check(s.Board.Wires.Length==0,"DC and AC isolated");
+    s.Limit=.3048f;s.Down(At(plus),0);
+    var far=At(new(1,"PV2+"));s.Move(far,false);
+    Check(s.Visible.Wires.Length==1 && Project.PolylineLength(s.Visible.Path(s.Visible.Wires[0]))<=.305f,"visible limit");
+    s.Up(far,false);Check(s.Board.Wires.Length==0,"no unreachable drop");
+    Move(At(plus),At(input));
+    Check(s.Board.At(plus)?.To==input,"one foot reaches adjacent combiner");
+    s.Limit=0;s.Area=7;s.ChangeWire();
+    var cable=s.Board.Wires.Single();
+    var center=s.Projected(s.Board.Path(cable)[9]);
+    Move(center,center+new Vector2(-52,-5));
+    Check(s.Board.Wires[0].Via.Length==1,"move cable jacket");
+    var loose=At(input)+new Vector2(92,-50);
+    Move(At(input),loose);
+    Check(s.Board.Wires.Single().To==null,"unplug one end");
+    Move(s.Projected(s.Board.Path(s.Board.Wires[0])[^1]),At(input));
+    Check(s.Board.Wires[0].To==input && s.Board.Wires[0].Via.Length==1,"reconnect loose end");
+    Move(At(input),At(input),2);
+    Check(s.Board.Wires.Length==0,"disconnect on right click");
+    s.History(false);Check(s.Board.Wires.Length==1,"undo disconnect");
+    s.History(true);Check(s.Board.Wires.Length==0,"redo disconnect");
+    s.History(false);
+    Check(!s.Commit(s.Board with {Wires=[s.Board.Wires[0],s.Board.Wires[0]]}),"duplicate socket refused");
+    p.SetEquipment(s.Board);
+    var loaded=Project.Read(p.Snapshot());
+    Check(loaded.Version==2 && loaded.Equipment!.Wires.Single().Area==7 && loaded.Equipment.Wires.Single().Via.Length==1,"saved board");
+    var oldPose=loaded.FreeBoardPose();
+    loaded.Roofs.Clear();loaded.ReconcileEquipment(oldPose);loaded.Roofs.Add(r with {X=16});
+    Check(loaded.Equipment!.Mount.RoofId==0 && Vector3.Distance(loaded.Equipment.Mount.Pose(loaded).Origin,origin)<.001f,"roof id reuse");
+    loaded.SetEquipment(null);Check(Project.Read(loaded.Snapshot()).Version==1,"legacy version after removal");
+});
+Section("Distribution box and EG4 LL",()=>{
+    var board=new PowerBoard(new(),[new(1,"distribution-4-meter",-.4f,.12f,true),new(2,"appliance",-.8f,-.03f,true),
+        new(3,"eg4-ll-48",.35f,-.5f,true),new(4,"inv-eg4-6000xp",.35f,.14f,true)],[]);
+    Check(board.Issue()==null,"photo models fit");
+    Check(board.PairIssue(new(1,"AC IN L"),new(4,"GEN L1"))!=null,"not a generator source");
+    Check(board.PairIssue(new(1,"AC IN L"),new(4,"LOAD L1"))==null,"AC load role");
+    Check(board.PairIssue(new(1,"OUTLET 1"),new(3,"BAT+"))!=null,"DC cannot enter outlet");
+    Check(board.PairIssue(new(1,"AC IN L"),new(2,"PLUG"))!=null,"appliance must use outlet");
+    foreach(string name in new[]{"AC IN L","AC IN N","AC IN PE"})
+    {
+        var lead=new BoardWire(new(1,name),null,new(-.40f,-.44f,.1f),[],6);
+        var path=board.Path(lead);
+        float delta=name=="AC IN L"?-.011f:name=="AC IN PE"?.011f:0;
+        Check(path.Any(p=>Vector3.Distance(p,new(-.4f+delta,-.105f,.076f))<1e-5f),"cable through gland");
+        Check((board with {Wires=[lead]}).Issue()==null,"input lead");
+        Check((board with {Wires=[lead with {Area=500}]}).Issue()!=null,"oversized gland jacket");
+    }
+    for(int n=1;n<=4;n++)
+    {
+        var wire=new BoardWire(new(2,"PLUG"),new(1,"OUTLET "+n),default,[],4);
+        var routed=board.Replace(board.Part(1) with {Open=false}) with {Wires=[wire]};
+        Check(routed.Issue()==null,"numbered covered outlet");
+        var testSite=new Project();
+        testSite.SetEquipment(routed);
+        var controls=new BoardSession(testSite);
+        controls.Select(1);controls.Fit(true);
+        var seat=controls.Projected(routed.Pin(wire.To!.Value));
+        Check(controls.Pick(seat)==wire.To && controls.Pins().Count(e=>e.Port.Device==1)==1,"closed meter exposes occupied plug only");
+        controls.Down(seat,2);controls.Up(seat,false);
+        Check(controls.Board.Wires.Length==0,"unplug from closed outlet");
+        controls.History(false);
+        controls.Down(seat,0);
+        Check(controls.Routing,"regrip inserted plug");
+        controls.Cancel();
+        var scene=new Scene();scene.BoardGeometry(routed);
+        Check(scene.Vertices.All(v=>float.IsFinite(v.Point.LengthSquared())),"covered outlet mesh");
+        var project=new Project{Roofs=[Roof.Create(1,RoofStyle.Flat)]};
+        project.SetEquipment(routed);
+        Check(Project.Read(project.Snapshot()).Equipment!.Wires.Single().To==wire.To,"outlet restored");
+    }
+    var ll=board.Part(3);
+    foreach(string sign in new[]{"+","-"})
+    {
+        var a=ll.Pin("BAT"+sign);var b=ll.Pin("BAT2"+sign);
+        Check(a.X==b.X && a.Y>b.Y && (sign=="+"?a.X<ll.X:a.X>ll.X),"LL staggered studs");
+    }
+});
+
+Section("Cable entry bores in open and closed meshes",()=>{
+    // Segment-triangle intersection through the rendered entry, including jacket edges.
+    static bool Intersects(Vector3 a,Vector3 b,Vector3 p,Vector3 q,Vector3 r)
+    {
+        var ray=b-a;var e=q-p;var f=r-p;
+        var h=Vector3.Cross(ray,f);float det=Vector3.Dot(e,h);
+        if(Math.Abs(det)<1e-14f)return false;
+        var delta=a-p;float u=Vector3.Dot(delta,h)/det;
+        if(u<0||u>1)return false;
+        var k=Vector3.Cross(delta,e);var v=Vector3.Dot(ray,k)/det;
+        if(v<0||u+v>1)return false;
+        float t=Vector3.Dot(f,k)/det;
+        return t>0.0001f && t<.9999f;
+    }
+    foreach(var spec in EquipmentCatalog.All.Where(s=>CableEntry.For(s).Length>0))
+    foreach(bool open in new[]{false,true})
+    {
+        var body=new BoardPart(1,spec.Id,0,0,open);
+        var mesh=new Scene();mesh.DrawDevice(spec,body.Center,open,false,false,true);
+        var indices=mesh.Indices;
+        foreach(var slot in CableEntry.For(spec))
+        {
+            bool free=true;
+            var w=new BoardWire(new(1,spec.Ports[slot.Port]),null,default,[],6);
+            for(int k=0;k<9 && free;k++)
+            {
+                var (s,c)=MathF.SinCos(k*MathF.PI/4);
+                var at=body.Center+slot.Lane+(k==0?Vector3.Zero:w.Radius*new Vector3(s,0,c));
+                for(int i=0;i<indices.Count;i+=3)
+                {
+                    if(!Intersects(at-.0055f*slot.Axis,at+.006f*slot.Axis,mesh.Vertices[indices[i]].Point,
+                        mesh.Vertices[indices[i+1]].Point,mesh.Vertices[indices[i+2]].Point))continue;
+                    free=false;break;
+                }
+            }
+            Check(free,"Open bore "+spec.Id+" "+slot.Port);
+        }
+    }
+});
+
+Section("Wireway access, terminals, routing and bends",()=>{
+    var site=new Project{Roofs=[Roof.Create(1,RoofStyle.Flat)]};
+    var s=new BoardSession(site);s.Practice();
+    var board=s.Board;
+    BoardWire Lead(int a,string p,int b,string q)=>new(new(a,p),new(b,q),default,[],6);
+    Check(board.PairIssue(new(1,"LOAD L1"),new(7,"L2"))!=null,"phase mismatch");
+    Check(board.PairIssue(new(1,"GEN L1"),new(7,"L1"))!=null,"generator vs load");
+    Check(board.PairIssue(new(4,"PV1+"),new(1,"PV1+"))!=null,"two inputs");
+    Check((board with {Wires=[Lead(5,"PV+",1,"PV1+"),Lead(5,"PV-",1,"PV2-")]}).Issue()!=null,"split PV pair");
+    foreach(var spec in EquipmentCatalog.All.Where(m=>m.Kind==DeviceKind.Inverter && m.Ports.Length>0))
+    {
+        var grid=new PowerBoard(new(),[new(1,spec.Id,0,0,true),new(2,"grid",.8f,0,true)],[]);
+        Check(spec.Ports.Any(port=>grid.PairIssue(new(1,port),new(2,"L1"))==null),"grid role "+spec.Id);
+    }
+    s.Select(5);s.Fit(true);
+    var pin=s.Projected(board.Pin(new(5,"PV+")));var cursor=pin+new Vector2(-125,85);
+    s.Down(pin,0);s.Move(cursor,false);s.Zoom(cursor,8);s.Up(cursor,false);
+    Check(Vector2.Distance(s.Projected(s.Board.Wires.Single().Tip.Point),cursor)<.1f,"loose tip visible");
+    var test=board with {Wires=[
+        Lead(5,"PV+",4,"PV1+"),Lead(5,"PV-",4,"PV1-"),
+        Lead(4,"DC OUT +",6,"DC IN +"),Lead(4,"DC OUT -",6,"DC IN -"),
+        Lead(6,"DC OUT +",1,"PV1+"),Lead(6,"DC OUT -",1,"PV1-"),
+        Lead(2,"BAT+",3,"DC IN +"),Lead(2,"BAT-",3,"DC IN -"),
+        Lead(3,"DC OUT +",1,"BAT+"),Lead(3,"DC OUT -",1,"BAT-"),
+        Lead(1,"LOAD L1",7,"L1"),Lead(1,"LOAD L2",7,"L2"),
+        Lead(1,"N",7,"N"),Lead(1,"PE",7,"PE")]};
+    Check(test.Issue()==null,"14 cable practice layout "+test.Issue());
+    var closed=test.Replace(test.Part(1) with {Open=false});
+    site.SetEquipment(closed);
+    var check=new BoardSession(site);
+    var hidden=check.Projected(closed.Pin(new(1,"PV1+")));
+    check.Down(hidden,2);check.Up(hidden,false);
+    Check(check.Board.Wires.Length==14,"closed inverter protects hidden lead");
+    foreach(bool vertical in new[]{false,true})
+    foreach(float side in new[]{50.8f,101.6f})
+    {
+        var duct=new BoardPart(8,Wireways.Key(vertical,side,side,400),vertical?-.765f:-.625f,0);
+        var first=test.Wires[0] with {Via=[new(-.45f,.45f,.42f)],Way=8};
+        var withWay=test with {Parts=[..test.Parts,duct],Wires=[first,..test.Wires.Skip(1)]};
+        Check(withWay.Issue()==null,"valid wireway "+withWay.Issue());
+        var run=withWay.Trace(first);
+        Check(run.DuctStart>=0 && run.DuctEnd>run.DuctStart && run.Grips.Count==1,"two exits and bend");
+        Check(run.Points.SequenceEqual(withWay.Path(first.Reverse()).AsEnumerable().Reverse()),"reversing preserves path");
+        site.SetEquipment(withWay);
+        var saved=site.Snapshot();Check(Project.Read(saved).Snapshot()==saved,"channel roundtrip");
+        var ui=new BoardSession(site);
+        var mid=ui.Projected((run.Points[run.DuctStart+1]+run.Points[run.DuctStart+2])*.5f);
+        ui.Down(mid,0);Check(!ui.Routing,"closed trough prevents dragging");ui.Cancel();
+        ui.Down(mid,2);ui.Up(mid,false);
+        Check(ui.Board.Wires.Length==14,"closed trough prevents deleting");
+        Check(ui.Board.Remove(8).Wires.All(w=>w.Way==0),"removing duct detaches cable");
+    }
+});
+Section("Power simulation",EnergyTests.Run);
+Section("Power controls and data links",PowerInteractionTests.Run);
 Console.WriteLine($"{count} editor checks passed.");
 
 static void VerifyWirePhysics()

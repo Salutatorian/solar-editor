@@ -30,7 +30,7 @@ internal sealed class PortableApp : Application
     static int Check()
     {
         var scenes=Directory.GetFiles(Samples,"*.solar");
-        if(scenes.Length<7 || Module.Catalog.Count<22000)throw new Exception("Missing sample projects or catalog.");
+        if(scenes.Length<10 || Module.Catalog.Count<22000)throw new Exception("Missing sample projects or catalog.");
         var renderer=new SoftwareRenderer();
         foreach(var sample in scenes)
         {

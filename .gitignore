@@ -10,6 +10,14 @@ obj/
 !Examples/Clamp practice.solar
 !Examples/Rail practice.solar
 !Examples/Clamp contact.solar
+!Examples/EG4 practice.solar
+!Examples/Wireway practice.solar
+!Examples/Distribution practice.solar
+!Examples/Power practice.solar
+!Examples/Hybrid practice.solar
+!Examples/RV practice.solar
+!Examples/House practice.solar
+!Examples/Appliance practice.solar
 dist/
 .DS_Store
 *.exe
