@@ -174,7 +174,7 @@ static class EnergySimulation
     // Phase 0 is a balanced line-to-line load. Track the actual poles a
     // breaker carries, including the return path for unbalanced 120 V loads.
     record Branch(int Id,bool L1,bool L2,bool N,double Amps);
-    record Load(int Id,double Nominal,int Phase,int[] Route,Branch[] Breakers)
+    record Load(int Id,double Nominal,int Phase,int[] Route,Branch[] Breakers,AirDemand? Air=null)
     {
         public double Watts {get;set;}=Nominal;
         public double L1=>Phase==0?Watts/2:Phase==1?Watts:0;
@@ -265,7 +265,11 @@ static class EnergySimulation
                         chain.Add(device.Id);next=new(device.Id,"OUTLET 1");continue;
                     }
                     if(device.On && (device.Spec.Style=="appliance" || device.Model=="appliance"))
-                        yield return new(device.Id,device.Model=="appliance"?100:Appliances.Demand(device),outletPhase,[..chain],breakers);
+                    {
+                        AirDemand? air=AirControl.Supports(device)?AirDemand.For(device):null;
+                        double watts=air?.Fixed??(device.Model=="appliance"?100:Appliances.Demand(device));
+                        yield return new(device.Id,watts,outletPhase,[..chain],breakers,air);
+                    }
                     break;
                 }
             }
@@ -387,23 +391,36 @@ static class EnergySimulation
         double delta=Math.PI*span/period;
         return Math.Sin(Math.Tau*time/period+phase)*(delta==0?1:Math.Sin(delta)/delta);
     }
-    // Illustrative thermostat timing: seven minutes cooling, three fan-only.
+    // The default target runs seven minutes in ten. A colder request extends that run.
     // Integrate the time actually spent cooling across any number of cycles.
-    static double CompressorDuty(int id,double time,double span)
+    static double CompressorDuty(int id,double time,double span,double duty)
     {
-        const double cycle=600,cooling=420;
+        if(duty<=0 || duty>=1)return duty;
+        const double cycle=600;
+        double cooling=duty*cycle;
         double center=time+37d*id%300;
         if(span==0)return center%cycle<cooling?1:0;
-        static double RunTime(double t)=>Math.Floor(t/cycle)*cooling+Math.Min(cooling,t%cycle);
+        double RunTime(double t)=>Math.Floor(t/cycle)*cooling+Math.Min(cooling,t%cycle);
         return Math.Clamp((RunTime(center+span/2)-RunTime(center-span/2))/span,0,1);
     }
+    static double AirWatts(AirDemand air,int id,double t,double dt)
+    {
+        if(air.Effort<=0)return air.FanW;
+        if(air.Window)
+        {
+            double run=CompressorDuty(id,t,dt,air.Duty);
+            double ripple=.65*Wave(t,dt,29,1.1)+.35*Wave(t,dt,53);
+            return air.FanW+(air.RatedW*.995-air.FanW)*run+air.RatedW*.005*ripple;
+        }
+        double drift=.16*Wave(t,dt,718,id*.5)+.09*Wave(t,dt,167,id*.8)+.03*Wave(t,dt,47);
+        return air.FanW+(air.Average-air.FanW)*(1+drift/(.72-air.FanW/air.RatedW));
+    }
+
     static double DemandScale(string model,int id,double t,double dt)
     {
         double voltage=.65*Wave(t,dt,29,1.1)+.35*Wave(t,dt,53);
         double activity=.6*Wave(t,dt,19,id*1.7)+.4*Wave(t,dt,73,id*.3);
         return model switch {
-            "lg-lw8016er"=>.08+.915*CompressorDuty(id,t,dt)+.005*voltage,
-            "zone-air-9k"=>.72+.16*Wave(t,dt,718,id*.5)+.09*Wave(t,dt,167,id*.8)+.03*Wave(t,dt,47),
             "makita-bo4556"=>.80+.14*Wave(t,dt,13,id*.3)+.06*Wave(t,dt,3.7,id*1.1),
             "vornado-vh2"=>1+.015*voltage,
             "mac-mini-m4"=>.80+.20*activity,
@@ -462,7 +479,8 @@ static class EnergySimulation
                 if(board.Variations)
                 {
                     foreach(var d in group.Loads)
-                        if(d.Nominal>0)d.Watts=d.Nominal*DemandScale(models[d.Id],d.Id,t,dt);
+                        if(d.Nominal>0)d.Watts=d.Air is { } air?AirWatts(air,d.Id,t,dt):
+                            d.Nominal*DemandScale(models[d.Id],d.Id,t,dt);
                     group.Overloaded=Overload(group);
                 }
                 double watts=group.Loads.Sum(d=>d.Watts);

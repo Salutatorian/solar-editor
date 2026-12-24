@@ -9,7 +9,7 @@ static class SplitAir
     public static readonly DeviceSpec Spec=new(Id,DeviceKind.Appliance,"Zone Air","ZDIY-MK1 · mini-split air conditioner",
         927.1f,942,304.8f,"appliance",["PLUG"],"9,000 BTU/h · 115 V · estimated 692 W cooling input",
         "https://zone-air.com/spec-sheets/zone-air-9k-btu-115v-mini-split-spec-sheet.pdf",
-        "ZDIY-MK1-9I and 9O move together. The outdoor unit uses the optional 6 ft cord. Input estimated from EER2 13. Cooling only, with illustrative modulation and display.",
+        "ZDIY-MK1-9I and 9O move together. Optional 6 ft cord. Cooling input estimated from EER2 13. Heating capacity 9,400 BTU/h. Demand and display are simulated.",
         Estimated:true,Photo:"https://zone-air.com/products/zone-9k-btu-115v-mini-split/");
     public static readonly Vector3 End=new(442,-337,143),Switch=new(365,309,41);
 }
@@ -18,7 +18,7 @@ partial class Scene
 {
     sealed partial class DeviceMesh
     {
-        public void SplitSystem()
+        public void SplitSystem(AirControl climate)
         {
             var shell=new Vector3(.955f,.967f,.975f);
             var lip=new Vector3(.855f,.875f,.895f);
@@ -58,7 +58,14 @@ partial class Scene
             Slab(0,242,25,847,2.4f,4,Steel);
             Legend("ZONE",new(0,275,41.3f),13,.32f);
             Slab(0,264,41,44,1.8f,1,blue);
-            if(on)Legend("72",new(308,310,41.6f),24,.52f);
+            if(on)
+            {
+                AcSetpoint(climate.TargetF,new(304,310,41.86f),2.38f,new(.212f,.348f,.44f));
+                Disc(new(329,319,42),2.26f,.85f,Graphite,12);
+                Disc(new(329,319,42.2f),1.1f,.5f,shell,12);
+                Legend("F",new(336.9f,315.1f,41.87f),11,.283f);
+                Legend(climate.Mode.ToString().ToUpperInvariant(),new(304,285.2f,41.7f),8.4f,.31f);
+            }
             var key=SplitAir.Switch;
             Disc(key+Z,12,2,lip);Disc(key+Z*1.5f,10,1,shell);
             Loop(key+2*Z,6,1,on?blue:Steel);

@@ -51,6 +51,8 @@ static class EquipmentCatalog
 
 record BoardPart(int Id,string Model,float X,float Y,bool Open=false,bool On=false,int Layout=0,int StringStart=0,int OffMask=0,int Rack=0,int Slot=0)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public AirControl? Climate {get;init;}
     // Use the same catalog roles for labelling and terminal compatibility.
     public string BreakerRole()=>Model switch
     {
@@ -161,6 +163,7 @@ partial record PowerBoard(BoardMount Mount,BoardPart[] Parts,BoardWire[] Wires)
             if(!part.Fits(Mount.Width,Mount.Height))return "Keep each device inside the board. Resize the board if needed.";
             if(part.Spec.Style=="dhm1b" && (part.OffMask>1 || part.OffMask==1 && part.On))return "Reset the tripped breaker before switching on.";
             if(part.OffMask is <0 or >31 || part.Rack==0 && part.Slot!=0)return "Invalid device settings.";
+            if(part.Climate is { } remote && !remote.Valid(part))return "Invalid air conditioner settings.";
             if(part.StringStart!=0 && (part.Model!="string" || !feeds.Add(part.StringStart)))return "That string already has a remote pair.";
         }
         if(Energy!=null && (Energy.StoredWh==null || Energy.Seconds is <0 or >3155760000 ||

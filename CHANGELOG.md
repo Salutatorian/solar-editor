@@ -2,6 +2,31 @@
 
 [Downloads](https://github.com/Salutatorian/solar-editor/releases/latest) · [Report a bug](https://github.com/Salutatorian/solar-editor/issues/new/choose) · [All commits](https://github.com/Salutatorian/solar-editor/commits/main)
 
+## 0.10.4 · Air conditioner remotes
+
+[Release](https://github.com/Salutatorian/solar-editor/releases/tag/v0.10.4) · [Changes since 0.10.3](https://github.com/Salutatorian/solar-editor/compare/v0.10.3...v0.10.4)
+
+Open **Appliance practice → Equipment → Power** and click the name **Mini-split** or **Window AC**. Try lowering the target. Watch the live watts on the remote and compare them with the average demand underneath it.
+
+### Added
+
+- Individual AC remotes with temperature, fan speed, mode, power and a test room temperature. The Zone Air mini-split also supports heating.
+- Working temperature, mode and fan controls on the powered LG face. Both units show the selected temperature. Each remote has its own settings and supports undo, reset and project saves.
+
+### Changed
+
+- The window compressor cycles for longer when the target is colder. The mini-split adjusts input power and stops its outdoor fan when the compressor is idle. Both feed the same outlet, breaker and battery calculations as the other appliances.
+- The test room stays at a chosen temperature. See [simulation assumptions](APPLIANCES.md#ac-remotes) for the modeled ranges, ratings and limits.
+
+<details>
+<summary>See the mini-split and window remotes</summary>
+
+![Mini-split remote and indoor and outdoor units](docs/images/remote-split.png)
+
+![Window AC remote with working front controls](docs/images/remote-window.png)
+
+</details>
+
 ## 0.10.3 · Dark mode
 
 [Release](https://github.com/Salutatorian/solar-editor/releases/tag/v0.10.3) · [Changes since 0.10.2](https://github.com/Salutatorian/solar-editor/compare/v0.10.2...v0.10.3)

@@ -24,7 +24,8 @@ partial class Scene
             var spec=item.Spec;
             if(spec.Style=="wireway")DrawWireway(item);
             else if(spec.Style=="appliance")
-                DrawAppliance(spec,item.Center,item.Open,item.Id==selected,item.On && meter?.Powered.Contains(item.Id)==true,includeBlades:includeWires,mask:item.OffMask);
+                DrawAppliance(spec,item.Center,item.Open,item.Id==selected,item.On && meter?.Powered.Contains(item.Id)==true,
+                    includeBlades:includeWires,mask:item.OffMask,climate:AirControl.Supports(item)?AirControl.For(item):null);
             else
             {
                 int occupied=0;

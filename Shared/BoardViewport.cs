@@ -14,6 +14,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using System.Runtime.InteropServices;
 #endif
 
@@ -41,6 +42,31 @@ sealed partial class BoardWindow
         History(false);
         if(Board.Wires.Length!=0)throw new Exception("Equipment undo failed.");
         Console.WriteLine("Equipment window, lead drag, colour rendering and undo verified.");
+        var appliances=Project.Read(File.ReadAllText(System.IO.Path.Combine(PortableApp.Samples,"Appliance practice.solar")));
+        if(!session.Commit(appliances.Equipment!))throw new Exception(session.Message);
+        PauseTime();
+        foreach(string kind in new[]{SplitAir.Id,WindowAir.Id})
+        {
+            var d=Board.Parts.Single(p=>p.Model==kind);
+            session.Select(d.Id);session.Fit(true);Inspect();
+            async Task Remote(string label)
+            {
+                await Task.Delay(120);
+                var key=pane.GetVisualDescendants().OfType<Button>().Single(b=>Equals(b.Content,label));
+                if(!key.IsEnabled)throw new Exception("Remote disabled: "+label);
+                key.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            }
+            await Remote("−  Cooler");
+            if(session.Selected?.Climate?.TargetF!=71 || session.Meter!.DeviceW[d.Id]<=0)
+                throw new Exception("AC setpoint or input not updated.");
+            await Remote("Fan only");
+            if(session.Selected?.Climate?.Mode!=AirMode.Fan || session.Meter!.DeviceW[d.Id] is <=0 or >55)
+                throw new Exception("Fan-only input not updated.");
+            if(kind==SplitAir.Id)await Remote("Heat");
+            await Remote("Turn off");
+            if(session.Meter!.DeviceW[d.Id]!=0)throw new Exception("Turned-off unit still drawing power.");
+        }
+        Console.WriteLine("AC remotes verified.");
     }
 #endif
     void SetupEvents()

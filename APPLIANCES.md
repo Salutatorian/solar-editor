@@ -8,7 +8,24 @@ For the fixed values below, switch **Power variation** off. To see the effect of
 
 Open **Appliance practice**. Click a device name in **Power** to inspect it. Drag the plug from an appliance to a compatible outlet. The heater and both cooling units require direct outlets in the simulation. The heater and sander have two blades. The mini-split’s indoor head and outdoor unit move together, with one cord at the outdoor end. The heater and mini-split start with a six-foot cable limit when no custom cut length is set.
 
-With **Power variation** on, the window AC alternates between seven minutes of cooling and three of fan-only operation. The mini-split modulates between 44% and 100% of nominal input. The sander draws 60% to 100% as the modeled workload changes. The heater varies by up to 1.5% around the selected setting. These are repeatable simulation profiles. Temperature displays are illustrative. The editor does not model room temperature, compressor starting surge or tool stall.
+The sander draws 60% to 100% as the modeled workload changes. The heater varies by up to 1.5% around the selected setting. Compressor starting surge and tool stall are outside the simulation.
+
+## AC remotes
+
+Select **Mini-split** or **Window AC** under **Equipment → Power**, or click the unit on the board. The remote shows the target in Fahrenheit and Celsius. **Cooler** and **Warmer** change it by one degree Fahrenheit. Tap **Fan** to cycle speeds. **Fan only** stops the compressor and disables the temperature keys. **Reset remote** restores 72°F cooling and the original fan setting. Use **Apply** and save the project to keep your settings.
+
+![Zone Air remote and the temperature on the indoor unit](docs/images/remote-split.png)
+
+**Test room** sets a fixed temperature for comparing loads. Cooling starts with an 80°F room and heating with a 64°F room. If you adjust the room temperature it stays at that value across modes until you reset. The room does not warm or cool over time. When the target is met, only the indoor fan draws power. The live meter reads zero if the unit is off or loses its supply.
+
+- **LG window unit** offers Cool, Fan only and three fan speeds. Try the arrows, mode and fan keys on the powered 3D face. With variation enabled, an 8°F cooling gap runs the compressor for seven minutes out of ten. At a 4°F gap the modeled run time halves. Lowering the target can extend the run time without changing the instantaneous compressor watts. The Timer key is visual only. [LG controls](https://gscs-manual.lge.com/DGZ/MFL70960603/en-us/main.html#topic_22)
+- **Zone Air mini-split** offers Cool, Heat and Fan only. Speeds cycle through Auto, Quiet, Low, Medium, High and Turbo. A bigger temperature gap requests more power until the model reaches its limit. The outdoor rotor stops in Fan only or when the target is met. [Zone Air manual](https://zone-air.com/manuals/ZoneAirWallMountManual.pdf)
+
+![Window unit with its front controls and remote set to 74 degrees](docs/images/remote-window.png)
+
+The remotes are simplified simulator controls. The LG target ranges from 60–86°F and the Zone Air target from 61–86°F. Temperature steps, fan wattages, modulation and cycling are assumptions. The Zone Air heat profile uses about 723 W as a reference, calculated from 9,400 BTU/h and a COP of 3.81 at 47°F outdoors in the [specification sheet](https://zone-air.com/spec-sheets/zone-air-9k-btu-115v-mini-split-spec-sheet.pdf). Outdoor temperature, humidity and insulation are not inputs to these profiles.
+
+Turning **Power variation** off removes cycling and modulation for steady comparisons. Temperature, mode and fan settings still affect demand. Projects saved before the remotes were added retain their original default demand. Older apps may discard the new settings when saving.
 
 ## Trying the service outlets
 

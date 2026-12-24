@@ -28,7 +28,7 @@ The 14-50R profile is 50 A class. Four contacts alone do not identify it. A [14-
 
 ## Live readings
 
-**Power variation** is on in the new examples. It changes simulated appliance demand over time. Location sun also receives an illustrative moving cloud profile from 82% to 100% of the calculated solar input. Custom, unlimited and fixed weather lighting remain unchanged. The same profiles feed the meters, branch limits, battery energy and outlet watts. The waves repeat from elapsed simulated time and survive save and reopen. Turn variation off for the fixed appliance figures below. Older boards keep their original fixed setting until you enable variation.
+**Power variation** is on in the new examples. It changes simulated appliance demand over time. Location sun also receives an illustrative moving cloud profile from 82% to 100% of the calculated solar input. Custom, unlimited and fixed weather lighting remain unchanged. The same profiles feed the meters, branch limits, battery energy and outlet watts. The waves repeat from elapsed simulated time and survive save and reopen. Turn variation off and reset both [AC remotes](APPLIANCES.md#ac-remotes) for the fixed appliance figures below. Older boards keep their original fixed setting until you enable variation.
 
 ## Try the equipment
 
@@ -36,7 +36,7 @@ The 14-50R profile is 50 A class. Four contacts alone do not identify it. A [14-
 2. The Air King fan and Mac mini request 150 W together. Switch the Panasonic microwave on in **Power** and demand rises to 1,630 W. The status next to each switch gives the actual simulated draw. Try opening the PV switch and watch the bank discharge.
 3. Click a device name to focus it. Double-click a case to open or close it. Hover over a switch for its name. Click the simulated breaker, or use the same control in the inspector. **Fit all** returns to the whole board. The four small buttons on an illuminated inverter or LL display show the home, battery and power pages.
 4. **Racks** provides three through six bays. Pick a free bay to insert an LL battery. Drag batteries into other slots or out of the rack. The rack has no built-in electrical bus. Moving it carries the installed batteries with it.
-5. **Appliances** includes seven loads and a grounded extension. Drag from **PLUG** toward a numbered outlet. The cover swings open as you approach. Right-click a plug to remove the lead. Undo restores it. The metered case has an independent main switch and four branch controls.
+5. **Appliances** includes eleven loads and a grounded extension. Drag from **PLUG** toward a numbered outlet. The cover swings open as you approach. Right-click a plug to remove the lead. Undo restores it. The metered case has an independent main switch and four branch controls.
 6. Try removing a blue BMS link. Downstream battery telemetry disappears from that inverter. The power solver still accounts for any active packs that have a complete DC path. The Power pane shows the simulated state of the bank, while the inverter LCD only shows linked packs. The data ports illustrate communication, without simulating a network protocol or a pinout.
 7. Choose **Apply**, then save the project. The file keeps switches, bays, links, bend locations, elapsed simulation time, stored energy per pack and energy totals. Reopening starts at 1× when a supported inverter is on. The site sun sets the starting time. Adjust the starting charge at the bottom of **Power** to restart the clock.
 

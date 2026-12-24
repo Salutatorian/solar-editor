@@ -86,7 +86,7 @@ sealed partial class BoardWindow
     }
     void FanMotion()
     {
-        if(powerTimer.IsEnabled && Board.Parts.Any(p=>(p.Model is "airking-9212" or SplitAir.Id) && session.Meter?.Powered.Contains(p.Id)==true)){
+        if(powerTimer.IsEnabled && Board.Parts.Any(p=>(p.Model=="airking-9212" || p.Model==SplitAir.Id && AirControl.For(p).Delta()>0) && session.Meter?.Powered.Contains(p.Id)==true)){
             if(!fanTimer.IsEnabled){fanClock.Restart();fanTimer.Start();}
         }else fanTimer.Stop();
     }
@@ -110,6 +110,8 @@ sealed partial class BoardWindow
         {
             if(devicePower!=null && session.Selected is BoardPart d)
                 devicePower.Text=DeviceReading(d,m);
+            if(airMeter!=null && session.Selected is BoardPart ac && AirControl.Supports(ac))
+                airMeter.Text=AirMeterText(ac,m);
             return;
         }
         if(totals==null || now==null || bank==null || notice==null)return;
@@ -136,6 +138,11 @@ sealed partial class BoardWindow
         if(BoardSession.IsHybrid(d))return $"PV {m.SolarByInverter.GetValueOrDefault(d.Id):N0} W   ·   AC {draw}   ·   {m.ReportingByInverter.GetValueOrDefault(d.Id)?.Length??0} linked";
         if(d.Spec.Style=="appliance" && m.Powered.Contains(d.Id)){
             int volts=d.Model=="ev-240"?240:120;
+            if(AirControl.Supports(d)){
+                var remote=AirControl.For(d);
+                string setting=remote.Mode==AirMode.Fan?"Fan only":$"{remote.Mode} {remote.TargetF}°F";
+                return $"{draw}   ·   {setting}   ·   {remote.FanName(d)}";
+            }
             return $"{draw}   ·   {volts} V   ·   {watts/volts:0.##} A";
         }
         if(PlugFit.Service(d.Spec) && m.Powered.Contains(d.Id))return $"{draw}   ·   120 / 240 V";
@@ -158,7 +165,7 @@ sealed partial class BoardWindow
         Heading("Battery bank");
         bank=Caption("");pane.Children.Add(bank);
         Heading("Switches");
-        Note("Click a name to inspect it. Positive battery watts mean charging. AC currents assume unity power factor.");
+        Note("Click a name to inspect it or open its AC remote. Positive battery watts mean charging. AC currents assume unity power factor.");
         meterRows.Clear();
         foreach(var p in Board.Parts.Where(BoardSession.HasSwitch).OrderBy(d=>d.Spec.Kind==DeviceKind.Appliance?0:1))
         {
@@ -204,6 +211,7 @@ sealed partial class BoardWindow
             }
             return;
         }
+        if(AirControl.Supports(d)){AirRemote(d);return;}
         if(!BoardSession.HasSwitch(d) && d.Spec.Style!="extension")return;
         devicePower=Caption("");pane.Children.Add(devicePower);UpdateMeters();
         if(BoardSession.HasSwitch(d))Pair(SwitchText(d),()=>{session.Toggle(d.Id,-1);Refresh();},"Power",ShowPower);

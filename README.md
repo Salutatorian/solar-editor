@@ -33,7 +33,7 @@ Left-drag empty space to pan, right-drag to orbit, and scroll or drag the middle
 
 ## Equipment board
 
-Open **Appliance practice** to run a mini-split, window AC, heater and finishing sander from one simulated solar system. On Mac or Linux, click **Equipment** after opening the example. In **Power**, select **Heater** and switch to low heat. Watch the AC demand fall and check whether the batteries are still discharging. The [illustrated changelog](CHANGELOG.md) shows the four new controls and the equipment board.
+Open **Appliance practice** to run a mini-split, window AC, heater and finishing sander from one simulated solar system. On Mac or Linux, click **Equipment** after opening the example. In **Power**, select **Heater** and switch to low heat. Watch the AC demand fall and check whether the batteries are still discharging. Select **Mini-split** or **Window AC** to open its [remote](APPLIANCES.md#ac-remotes), change the temperature or fan speed, and watch the live watts. The [illustrated changelog](CHANGELOG.md) shows both remotes.
 
 Open **Power practice** for an EG4 18kPV, or **Hybrid practice** for a 12kPV. Choose **Equipment → Power** to watch a wired three-battery rack charge, try the appliance switches and advance the simulated day. See [Power and controls](POWER.md) for assumptions and supported hardware. These examples require 0.10.1 or later. They run at 1× by default. Use **Pause** to hold the clock or switch **Power variation** off for fixed appliance loads.
 

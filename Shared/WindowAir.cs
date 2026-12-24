@@ -10,12 +10,14 @@ static class WindowAir
         19.5625f*25.4f,12.375f*25.4f,19.375f*25.4f,"appliance",["PLUG"],
         "115 V · 660 W cooling input · 8,000 BTU/h",
         "https://www.lg.com/us/support/products/documents/SpecSheet_LW8016ER.pdf",
-        "Rated cooling input. Thermostat cycles and displayed temperature are illustrative. Compressor starting current is not simulated.",
+        "Rated cooling input. The front display shows the selected temperature in °F. Thermostat cycles are illustrative. Compressor starting current is not simulated.",
         Photo:"https://www.lg.com/content/dam/channel/wcms/ca_en/images/air-conditioners/lw8016er_aswahdc_enci_ca_en_c/gallery/large01.jpg");
 
     // Local millimetres from the cabinet centre. The cord exits on the control side.
     public static readonly Vector3 End=new(235,-145,246);
     public static readonly Vector3 Switch=new(217,84,239.8f);
+    public static readonly Vector3 Colder=new(203.7f,105,239.8f),Warmer=new(220.3f,105,239.8f);
+    public static readonly Vector3 Mode=new(139.4f,84,239.8f),Fan=new(189.2f,84,239.8f);
 }
 
 partial class Scene
@@ -28,7 +30,7 @@ partial class Scene
         static readonly Vector3 AcCabinet=new(.794f,.8f,.816f);
         static readonly Vector3 AcTrim=new(.674f,.687f,.703f);
 
-        public void WindowUnit()
+        public void WindowUnit(AirControl climate)
         {
             AcChassis();
             // Shadow gap around the removable indoor fascia.
@@ -36,7 +38,7 @@ partial class Scene
             AcPlate(0,0,201,496.8f,314.2f,24,7,AcPlastic);
             AcIntake();
             AcDischarge();
-            AcKeys();
+            AcKeys(climate);
             AcBadge();
 
             // A deeply recessed lead channel on the bottom-right cheek. The
@@ -144,34 +146,52 @@ partial class Scene
             }
         }
 
-        void AcKeys()
+        // Both displays show the Fahrenheit setpoint. LED order: upper bar,
+        // top left/right pair, centre bar, bottom left/right pair, lower bar.
+        void AcSetpoint(int targetF,Vector3 center,float scale,Vector3 lit,Vector3? inactive=null)
+        {
+            ReadOnlySpan<byte> digits=[
+                0b1110111,0b0100100,0b1011101,0b1101101,0b0101110,
+                0b1101011,0b1111011,0b0100101,0b1111111,0b1101111];
+            int value=Math.Clamp(targetF,0,99);
+            for(int digit=0;digit<2;digit++)
+            {
+                int mask=digits[digit==0?value/10:value%10];
+                for(int k=0;k<7;k++)
+                {
+                    var tint=on && (mask&(1<<k))!=0?lit:inactive;
+                    if(tint==null)continue;
+                    bool flat=k%3==0;
+                    float y=flat?5-k*5/3f:k<3?2.5f:-2.5f;
+                    float x=(digit==0?-4.8f:4.8f)+(flat?0:k%3==1?-3.02f:3.02f)+y*.07f;
+                    Slab(center.X+x*scale,center.Y+y*scale,center.Z,
+                        (flat?5.53f:1.12f)*scale,(flat?1.1f:4.26f)*scale,1,tint.Value);
+                }
+            }
+        }
+
+        void AcKeys(AirControl climate)
         {
             // Recessed keypad with a tinted seven-segment window. An unlit unit
             // keeps the printed functions and the faint inactive segment masks.
             AcPlate(184,109,241,128,95.4f,39,5.9f,AcPlastic,117.8f,70,4.4f);
             Slab(184,109,217,119,76,36,new(.764f,.77f,.795f));
             AcPlate(202,126,236.3f,54,16,1.55f,2.15f,new(.038f,.045f,.058f));
-            Legend("F1 LOW",new(185,129.5f,236.8f),2.1f,.84f);
-            Legend("F2 MED",new(185,126,236.8f),2.1f,.84f);
-            Legend("F3 HIGH",new(185,122.5f,236.8f),2.1f,.84f);
+            var fan=climate.Fan==AirFan.Auto?AirFan.High:climate.Fan;
+            void FanLabel(AirFan speed,string label,float y)
+            {
+                bool active=on && fan==speed;
+                Legend(label,new(185.7f,y,236.8f),2.1f,active?.99f:.57f);
+                Disc(new(177.7f,y,236.84f),.79f,.69f,active?Aqua:Graphite,8);
+            }
+            FanLabel(AirFan.Low,"F1 LOW",129.5f);
+            FanLabel(AirFan.Medium,"F2 MED",126);
+            FanLabel(AirFan.High,"F3 HIGH",122.5f);
             Legend("F",new(224,129.1f,236.8f),3.34f,.93f);
             Disc(new(221.4f,130.6f,236.8f),.71f,.7f,AcCabinet,8);
             Disc(new(221.4f,130.6f,237),.36f,.35f,Rubber,8);
 
-            void DigitAt(float x,int bits)
-            {
-                var dark=new Vector3(.097f,.108f,.122f);
-                for(int k=0;k<7;k++)
-                {
-                    bool flat=k%3==0;
-                    float y=flat?131-k*5/3f:k<3?128.5f:123.5f;
-                    float dx=flat?0:k%3==1?-3.02f:3.02f;
-                    var tint=on && (bits&(1<<k))!=0?new(.52f,.933f,1):dark;
-                    Slab(x+dx+(y-126)*.07f,y,236.74f,flat?5.53f:1.12f,flat?1.1f:4.26f,1,tint);
-                }
-            }
-            DigitAt(201,0b0100101); // 7
-            DigitAt(210.6f,0b1011101); // 2
+            AcSetpoint(climate.TargetF,new(205.8f,126,236.74f),1,new(.52f,.933f,1),new(.097f,.108f,.122f));
 
             void InkAt(string caption,float x,float y,float height=2.8f)=>
                 Legend(caption,new(x,y,235.4f),height,.218f);
@@ -183,7 +203,10 @@ partial class Scene
             InkAt("SAVER",136.2f,118,2.22f);
             InkAt("FAN",138,110);
             InkAt("DRY",138,100);
-            for(int i=0;i<4;i++)Indicator(144,130-i*10,i==0);
+            Indicator(144,130,climate.Mode==AirMode.Cool);
+            Indicator(144,120,false);
+            Indicator(144,110,climate.Mode==AirMode.Fan);
+            Indicator(144,100,false);
             InkAt("CLEAN",161.7f,132,2.43f);
             InkAt("FILTER",161.7f,128,2.43f);
             InkAt("TIMER",161.6f,100,2.58f);
@@ -200,17 +223,17 @@ partial class Scene
             Legend("TEMP",new(187.1f,105,239.8f),3.85f,.159f);
             foreach(int side in new[]{-1,1})
             {
-                var apex=new Vector3(212+8.3f*side,105+side*1.51f,239.8f);
+                var apex=(side<0?WindowAir.Colder:WindowAir.Warmer)+Y*(side*1.51f);
                 for(int j=-1;j<=1;j+=2)
                     scene.Beam(apex,apex+new Vector3(j*3.44f,-side*3.28f,0),.54f,Graphite,6);
             }
             Key(164.5f,84,74.6f);
             Slab(152,84,239.73f,.47f,10,.32f,Steel);
             Slab(177,84,239.73f,.47f,10,.32f,Steel);
-            Legend("MODE",new(139.4f,84,239.8f),4.16f,.163f);
+            Legend("MODE",WindowAir.Mode,4.16f,.163f);
             Legend("TIMER",new(164.5f,84,239.8f),3.94f,.163f);
-            Legend("FAN",new(189.2f,86.4f,239.8f),3.7f,.163f);
-            Legend("SPEED",new(189.2f,81.6f,239.8f),3.55f,.163f);
+            Legend("FAN",WindowAir.Fan+Y*2.4f,3.7f,.163f);
+            Legend("SPEED",WindowAir.Fan-Y*2.4f,3.55f,.163f);
             Key(WindowAir.Switch.X,WindowAir.Switch.Y,26.14f);
             Legend("POWER",WindowAir.Switch,4.03f,.145f);
         }

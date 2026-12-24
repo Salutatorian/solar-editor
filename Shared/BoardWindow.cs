@@ -149,13 +149,13 @@ sealed partial class BoardWindow:Window
     void Refresh(bool geometry=true)
     {
         if(geometry)cached=null;
-        meterRows.Clear();devicePower=null;
+        meterRows.Clear();devicePower=null;airMeter=null;
         example.IsEnabled=Board.Parts.Length==0;
         pane.Children.Clear();
 #if WINDOWS
-        if(!powerPage || !keepScroll)scroll.ScrollToTop();
+        if(!keepScroll)scroll.ScrollToTop();
 #else
-        if(!powerPage || !keepScroll)scroll.Offset=default;
+        if(!keepScroll)scroll.Offset=default;
 #endif
         ReadPower();
         keepScroll=false;

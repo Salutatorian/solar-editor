@@ -80,10 +80,11 @@ partial class Scene
     public static Vector3 ApplianceTerminal(DeviceSpec spec,Vector3 center,int index)=>
         center+CordEnd(spec.Id,index)*.001f;
 
-    public void DrawAppliance(DeviceSpec spec,Vector3 center,bool open,bool selected,bool on,bool includeBlades=true,int mask=0)
+    public void DrawAppliance(DeviceSpec spec,Vector3 center,bool open,bool selected,bool on,bool includeBlades=true,
+        int mask=0,AirControl? climate=null)
     {
         int first=Vertices.Count;
-        new DeviceMesh(this,spec,center,open,selected,on,mask).Appliance();
+        new DeviceMesh(this,spec,center,open,selected,on,mask).Appliance(climate);
         for(int i=first;i<Vertices.Count;i++){
             var a=Vertices[i];
             Vertices[i]=a with {Point=center+.001f*a.Point,Kind=11};
@@ -119,10 +120,12 @@ partial class Scene
         }
     }
 
-    // Angle in radians. A stopped fan still has its rotor at the last angle.
+    // The split system's fan-only mode drives the indoor blower. Leave the
+    // outdoor rotor in the grille even when another appliance is animating.
     public void DrawFanBlades(BoardPart part,float angle)
     {
-        if(part.Model==SplitAir.Id)CondenserRotor(part.Center,angle);
+        if(part.Model==SplitAir.Id)CondenserRotor(part.Center,
+            part.On && AirControl.For(part).Delta()>0?angle:0);
         else FanBlades(part.Center,angle);
     }
     void CondenserRotor(Vector3 center,float angle)=>
@@ -172,11 +175,11 @@ partial class Scene
             scene.WireTube(path,wire,6,paint);
         }
 
-        public void Appliance()
+        public void Appliance(AirControl? climate)
         {
             switch(spec.Id){
-                case WindowAir.Id:WindowUnit();break;
-                case SplitAir.Id:SplitSystem();break;
+                case WindowAir.Id:WindowUnit(climate??new());break;
+                case SplitAir.Id:SplitSystem(climate??new());break;
                 case "vornado-vh2":SpaceHeater();break;
                 case "makita-bo4556":PowerTool();break;
                 case "airking-9212":FloorFan();break;

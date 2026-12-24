@@ -200,6 +200,7 @@ static class EnergyTests
             s.Down(to,2);s.Up(to,false);
             Check(s.Board.At(plug)==null && Step(site,s.Board,30).LoadW==0,model+" unplug removes demand");
             s.History(false);
+            if(model is WindowAir.Id or SplitAir.Id)AirRemotes(s.Board);
             var live=s.Board with {Variations=true};
             foreach(var disconnected in new[]{Off(live,7,4),Off(live,8),Off(live,11)})
             {
@@ -240,6 +241,116 @@ static class EnergyTests
             site.SetEquipment(s.Board);
             var saved=Project.Read(site.Snapshot());
             Check(Step(saved,saved.Equipment!,0).LoadW==750,"heater low setting survives save and reopen");
+        }
+    }
+
+    static void AirRemotes(PowerBoard source)
+    {
+        var site=Site();
+        var ac=source.Part(11);
+        float nominal=Appliances.Watts(ac.Model);
+        bool split=ac.Model==SplitAir.Id;
+        void Expect(bool ok,string reason)=>Check(ok,ac.Model+" remote · "+reason);
+
+        // Read an unconfigured unit using exactly the pre-remote behavior.
+        site.SetEquipment(source);
+        var legacy=Project.Read(site.Snapshot()).Equipment!;
+        Expect(legacy.Part(11).Climate==null && AirControl.For(legacy.Part(11))==new AirControl() &&
+            Step(site,legacy,0).LoadW==nominal,"legacy settings retain nominal cooling");
+        Expect(Step(site,source.Replace(ac with {Climate=new AirControl()}),0).LoadW==nominal,
+            "explicit default settings retain nominal cooling");
+        if(!split)
+        {
+            var face=new BoardSession(site){Width=1250,Height=800,Meter=Step(site,source,0)};
+            face.Select(11);face.Fit(true);
+            foreach(var key in BoardSession.Controls(ac).Where(k=>k.Air!=null))
+            {
+                var hit=face.Projected(key.At);
+                Expect(face.SwitchAt(hit)?.Air==key.Air,"face key hit "+key.Name);
+                face.Down(hit,0);face.Up(hit,false);
+                Expect(face.Switched && AirControl.For(face.Board.Part(11))==new AirControl().Next(ac,key.Air!.Value),
+                    "physical button affects remote "+key.Name);
+                face.History(false);face.Select(11);
+            }
+            face.Meter=Step(site,Off(source,7,4),0);
+            Expect(BoardSession.Controls(ac).Where(k=>k.Air!=null).All(k=>face.SwitchAt(face.Projected(k.At))==null),
+                "unpowered window AC buttons stay inactive");
+        }
+        var neighbor=Device(12,split?WindowAir.Id:SplitAir.Id) with {Y=.8f};
+        var pair=source with {Parts=[..source.Parts,neighbor],Wires=[..source.Wires,Link(12,"PLUG",7,"OUTLET 2")]};
+        Expect(pair.Issue()==null,"two independent units fit on the board");
+        site.SetEquipment(pair);
+        var s=new BoardSession(site);
+        AirControl Current()=>AirControl.For(s.Board.Part(11));
+        void Press(AirAction key)=>Expect(s.ChangeAir(11,key),"key "+key);
+        Expect(!s.ChangeAir(7,AirAction.Warmer) && s.Undo.Count==0,"no AC settings on the distribution box");
+        Press(AirAction.Colder);
+        var colder=Current();
+        Expect(colder.TargetF<72,"cooler setting");
+        s.History(false);
+        Expect(s.Board.Part(11)==ac,"undo returns to unconfigured state");
+        s.History(true);
+        Expect(Current()==colder,"redo set point");
+        Press(AirAction.Warmer);
+        Expect(Current().TargetF==72,"warmer reverses colder");
+        HashSet<AirMode> modes=[];
+        for(int i=0;i<6;i++){Press(AirAction.Mode);modes.Add(Current().Mode);}
+        Expect(modes.Contains(AirMode.Cool) && modes.Contains(AirMode.Fan) &&
+            modes.Contains(AirMode.Heat)==split,"only the split unit offers heat");
+        Expect((pair.Replace(ac with {Climate=new(72,AirMode.Heat)}).Issue()==null)==split,
+            "project validation rejects unsupported heat mode");
+        HashSet<AirFan> fans=[];
+        for(int i=0;i<6;i++){Press(AirAction.Fan);fans.Add(Current().Fan);}
+        Expect(fans.IsSupersetOf([AirFan.Low,AirFan.Medium,AirFan.High]) &&
+            fans.Contains(AirFan.Quiet)==split && fans.Contains(AirFan.Turbo)==split,"model-specific fan speeds");
+        if(s.Board.Part(11).Climate!=null)Press(AirAction.Reset);
+        Press(AirAction.RoomDown);Press(AirAction.Warmer);Press(AirAction.Mode);Press(AirAction.Fan);
+        var chosen=Current();
+        Expect(chosen.TargetF>72 && chosen.Mode==AirMode.Fan && chosen.Fan!=AirFan.Auto && chosen.RoomF==79,
+            "independent remote settings");
+        int changes=s.Undo.Count;
+        Expect(!s.ChangeAir(11,AirAction.Colder) && s.Undo.Count==changes,"fan mode ignores thermostat keys");
+        Expect(s.Board.Part(12)==neighbor && Step(site,s.Board,0).DeviceW[12]==Appliances.Watts(neighbor.Model),
+            "other AC and its demand unchanged");
+        site.SetEquipment(s.Board);
+        var restored=Project.Read(site.Snapshot());
+        var loaded=new BoardSession(restored).Board;
+        Expect(loaded.Part(11).Climate==chosen && loaded.Part(12)==neighbor &&
+            Step(restored,loaded,0).LoadW==Step(site,s.Board,0).LoadW,"save and reopen settings and power");
+        Press(AirAction.Reset);
+        Expect(s.Board.Part(11).Climate==null && s.Board.Part(12)==neighbor,"reset only the selected unit");
+        s.History(false);
+        Expect(Current()==chosen,"undo remote reset");
+
+        // Compare identical one-hour runs, each starting with the same battery.
+        foreach(bool varying in new[]{false,true})
+        {
+            PowerBoard Set(int target,AirMode mode,AirFan fan=AirFan.Auto,int? room=null)=>
+                source.Replace(ac with {Climate=new(target,mode,fan,room)}) with {Variations=varying};
+            double Wh(PowerBoard b)
+            {
+                var r=Step(site,b,3600);
+                Expect(r.Powered.Contains(11) && r.State.Seconds==3600 &&
+                    Math.Abs(r.LoadW-r.State.UsedWh)<.002 && Math.Abs(r.LoadW-r.DeviceW[11])<.03,
+                    "one-hour meter and delivered Wh agree");
+                return r.State.UsedWh;
+            }
+            double cool=Wh(Set(68,AirMode.Cool)),warm=Wh(Set(78,AirMode.Cool));
+            Expect(cool>warm && warm>0,"cooling target response");
+            if(split)Expect(Wh(Set(78,AirMode.Heat))>Wh(Set(68,AirMode.Heat)),"heating target response");
+            var high=Set(72,AirMode.Fan,AirFan.High);
+            double lowFan=Wh(Set(72,AirMode.Fan,AirFan.Low)),highFan=Wh(high);
+            Expect(lowFan>0 && highFan>lowFan && highFan<nominal,"fan-only low and high draw");
+            Expect(Math.Abs(Wh(Set(72,AirMode.Cool,AirFan.Low,68))-lowFan)<.01,
+                "cool room needs only the fan");
+            if(split)Expect(Math.Abs(Wh(Set(72,AirMode.Heat,AirFan.Low,78))-lowFan)<.01,
+                "warm room needs only the fan");
+            var unplugged=high with {Wires=high.Wires.Where(w=>!w.Has(new(11,"PLUG"))).ToArray()};
+            foreach(var off in new[]{Off(high,11),unplugged,Off(high,7,4)})
+            {
+                var r=Step(site,off,3600);
+                Expect(!r.Powered.Contains(11) && r.LoadW==0 && r.State.UsedWh==0,"off or unplugged fans draw nothing");
+            }
         }
     }
 

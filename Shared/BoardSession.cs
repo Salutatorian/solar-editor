@@ -299,6 +299,18 @@ sealed partial class BoardSession
         if(control is Control c)
         {
             var d=Visible.Part(c.Device);
+            if(c.Air is AirAction change)
+            {
+                var settings=AirControl.For(d);
+                string value=change switch {
+                    AirAction.Mode=>settings.Mode.ToString(),
+                    AirAction.Fan=>settings.FanName(d),
+                    _ when settings.Mode==AirMode.Fan=>"Select Cool to adjust",
+                    _ when change==AirAction.Colder && settings.TargetF<=AirControl.Minimum(d)=>$"{settings.TargetF} °F minimum",
+                    _ when change==AirAction.Warmer && settings.TargetF>=AirControl.Maximum=>$"{settings.TargetF} °F maximum",
+                    _=>$"{settings.TargetF} °F"};
+                return $"{c.Name}  ·  {value}";
+            }
             if(d.Spec.Style=="dhm1b" && d.OffMask==1 && c.Bit==-1)return "Battery breaker · Tripped · Click to reset";
             if(d.Model=="vornado-vh2" && c.Bit==0)return ((d.OffMask&1)==0?"High · 1,500 W":"Low · 750 W")+" · Click to switch";
             bool on=c.Bit<0?d.On:(d.OffMask&(1<<c.Bit))==0;
@@ -307,6 +319,14 @@ sealed partial class BoardSession
         int id=CaseAt(at);
         if(id==0)return null;
         var device=Visible.Part(id);
+        if(AirControl.Supports(device))
+        {
+            var settings=AirControl.For(device);
+            var state=!device.On?"Off":Meter?.Powered.Contains(id)!=true?"No power":
+                settings.Mode==AirMode.Fan?$"Fan only  ·  {settings.FanName(device)}":
+                $"{settings.Mode}  ·  {settings.TargetF} °F  ·  Fan {settings.FanName(device)}";
+            return $"{device.HoverName()}  ·  {state}  ·  {Meter?.DeviceW.GetValueOrDefault(id)??0:0} W";
+        }
         if(device.Spec.Kind==DeviceKind.Appliance)return $"{device.HoverName()}  ·  {Meter?.DeviceW.GetValueOrDefault(device.Id)??0:0} W";
         return device.Spec.Kind==DeviceKind.Breaker || device.Model is "load" or "ac-load" || PlugFit.Hinged(device.Spec) || device.Spec.Style is "portable-box" or "pv-box"
             ? $"#{id}  {device.HoverName()}" : null;

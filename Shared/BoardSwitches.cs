@@ -12,7 +12,7 @@ sealed partial class BoardSession
 
     // Locations follow the actual face coordinates. A click operates the control.
     // A drag on the same spot still moves the enclosure.
-    public record struct Control(int Device,int Bit,string Name,Vector3 At,float Radius);
+    public record struct Control(int Device,int Bit,string Name,Vector3 At,float Radius,AirAction? Air=null);
     public static IEnumerable<Control> Controls(BoardPart p)
     {
         var spec=p.Spec;
@@ -73,7 +73,14 @@ sealed partial class BoardSession
             if(p.Model.StartsWith("schneider-a9n616"))yield return Mm(-1,"PV breaker",0,p.On?-15:-26,72,.016f);
             else yield return Key(-1,p.HoverName(),0,0,.48f,.021f);
         }
-        Control Local(int bit,string name,Vector3 at,float radius)=>new(p.Id,bit,name,p.Center+.001f*at,radius);
+        Control Local(int bit,string name,Vector3 at,float radius,AirAction? air=null)=>new(p.Id,bit,name,p.Center+.001f*at,radius,air);
+        if(p.Model==WindowAir.Id)
+        {
+            yield return Local(-8,"Lower temperature",WindowAir.Colder,.0083f,AirAction.Colder);
+            yield return Local(-9,"Raise temperature",WindowAir.Warmer,.0083f,AirAction.Warmer);
+            yield return Local(-10,"Mode",WindowAir.Mode,.0124f,AirAction.Mode);
+            yield return Local(-11,"Fan speed",WindowAir.Fan,.0124f,AirAction.Fan);
+        }
         if(p.Model=="vornado-vh2")yield return Local(0,"Heat setting",Workshop.HeatSwitch,.013f);
         if(spec.Style=="appliance")yield return p.Model switch {
             WindowAir.Id=>Local(-1,"Window AC power",WindowAir.Switch,.013f),
@@ -88,13 +95,29 @@ sealed partial class BoardSession
             "hamilton-41065"=>Mm(-1,"Kettle power",67,-70,90,.015f),
             _=>Key(-1,"Power",0,0,.45f,.02f)};
     }
+    bool WindowPowered(BoardPart part)=>part.On && Meter?.Powered.Contains(part.Id)==true;
+
+    // The arrow keys are only 16.6 mm apart. Intersect the actual face so a
+    // side view, or a zoomed-out click on Timer, cannot toggle a nearby switch.
+    Control? WindowKeyAt(BoardPart part,Vector2 at)
+    {
+        float z=part.Center.Z+WindowAir.Switch.Z*.001f;
+        if(Camera.Eye.Z<=z)return null;
+        var hit=PointAt(at,z);
+        foreach(var key in Controls(part))
+            if(Math.Abs(hit.X-key.At.X)<=key.Radius && Math.Abs(hit.Y-key.At.Y)<=.00745f)
+                return key.Air==null || WindowPowered(part)?key:null;
+        return null;
+    }
     public Control? SwitchAt(Vector2 at)
     {
         int id=CaseAt(at);
         if(id==0 && Visible.Parts.FirstOrDefault(p=>IsHybrid(p) && Controls(p).Any(k=>k.Bit==2 && Vector2.Distance(at,Projected(k.At))<11)) is BoardPart xp)id=xp.Id;
         if(id==0)return null;
+        var part=Visible.Part(id);
+        if(part.Model==WindowAir.Id)return WindowKeyAt(part,at);
         Control? best=null;float near=float.PositiveInfinity;
-        foreach(var key in Controls(Visible.Part(id)))
+        foreach(var key in Controls(part))
         {
             var pos=Projected(key.At);
             float radius=Math.Max(4,Vector2.Distance(pos,Projected(key.At+Vector3.UnitY*key.Radius)));
@@ -105,6 +128,15 @@ sealed partial class BoardSession
     }
     void Press(Control key)
     {
+        if(key.Air is AirAction change)
+        {
+            if(WindowPowered(Board.Part(key.Device)))
+            {
+                Select(key.Device);
+                Switched=ChangeAir(key.Device,change);
+            }
+            return;
+        }
         if(key.Bit==-7)
         {
             var p=Board.Part(key.Device);
