@@ -125,7 +125,7 @@ partial class Scene
     public void DrawFanBlades(BoardPart part,float angle)
     {
         if(part.Model==SplitAir.Id)CondenserRotor(part.Center,
-            part.On && AirControl.For(part).Delta()>0?angle:0);
+            part.On?angle:0);
         else FanBlades(part.Center,angle);
     }
     void CondenserRotor(Vector3 center,float angle)=>

@@ -6,7 +6,7 @@ Open **Power practice.solar** for an EG4 18kPV or **Hybrid practice.solar** for 
 
 ## Appliance practice
 
-This example has four connected loads. In **Power**, turn variation off and check for 3,052 W. Click **Heater**, then switch to low heat. The total should fall to 2,302 W. Turn the heater off and it falls to 1,552 W. Turn variation back on and advance the clock to see the effect of cooling cycles and changing tool demand on battery energy. See the [appliance guide](APPLIANCES.md) for inputs and assumptions.
+This example has four connected loads. Pause the clock, turn variation off in **Power**, and reset both AC remotes. Check for an initial 3,052 W. Click **Heater**, then switch to low heat. The total should fall to 2,302 W. Turn the heater off and it falls to 1,552 W. Turn variation back on and advance the clock to see the effect of cooling cycles and changing tool demand on battery energy. See the [appliance guide](APPLIANCES.md) for inputs and assumptions.
 
 ## House and RV service
 
@@ -28,7 +28,7 @@ The 14-50R profile is 50 A class. Four contacts alone do not identify it. A [14-
 
 ## Live readings
 
-**Power variation** is on in the new examples. It changes simulated appliance demand over time. Location sun also receives an illustrative moving cloud profile from 82% to 100% of the calculated solar input. Custom, unlimited and fixed weather lighting remain unchanged. The same profiles feed the meters, branch limits, battery energy and outlet watts. The waves repeat from elapsed simulated time and survive save and reopen. Turn variation off and reset both [AC remotes](APPLIANCES.md#ac-remotes) for the fixed appliance figures below. Older boards keep their original fixed setting until you enable variation.
+**Power variation** is on in the new examples. It changes simulated appliance demand over time. Location sun also receives an illustrative moving cloud profile from 82% to 100% of the calculated solar input. Custom, unlimited and fixed weather lighting remain unchanged. The same profiles feed the meters, branch limits, battery energy and outlet watts. The waves repeat from elapsed simulated time and survive save and reopen. Room temperatures continue changing while the clock runs, even with variation disabled. Check the [thermostat guide](APPLIANCES.md#try-a-cooling-cycle) for cooling, heating and passive temperature changes.
 
 ## Try the equipment
 

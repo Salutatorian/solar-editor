@@ -23,6 +23,7 @@ sealed partial class BoardWindow
     static readonly int[] Rates=[1,2,3,4,5,16,60,300,900,3600];
     TextBlock? totals,bank,notice,now,devicePower;
     Button clockControl=null!;
+    Button? airClock;
     readonly Dictionary<int,TextBlock> meterRows=[];
 
     void SetupPower()
@@ -63,16 +64,41 @@ sealed partial class BoardWindow
     {
         library=null;boardPage=false;powerPage=true;Refresh(false);
     }
+    void ClockDisplay()
+    {
+        string action=powerTimer.IsEnabled?"Pause":"Run";
+        clockControl.Content=powerTimer.IsEnabled?$"Pause  {Rates[rateIndex]:N0}×":action;
+        if(airClock!=null)airClock.Content=action;
+    }
+    void PlaybackSpeed(bool withButton=false)
+    {
+        static string Rate(int n)=>n switch {
+            1=>"1×   ·   Real time",
+            3600=>"3,600×   ·   1 hr / sec",
+            >=60=>$"{n:N0}×   ·   {n/60} min / sec",
+            _=>$"{n:N0}×   ·   {n} sec / sec"
+        };
+        airClock=withButton?ButtonFor("Run",PlayPause):null;
+        var speed=Choice(Rates.Select(Rate).ToArray(),rateIndex,airClock);
+        speed.SelectionChanged+=(_,_)=>
+        {
+            if(speed.SelectedIndex<0 || speed.SelectedIndex==rateIndex)return;
+            rateIndex=speed.SelectedIndex;
+            if(powerTimer.IsEnabled)playClock.Restart();
+            ClockDisplay();
+        };
+        ClockDisplay();
+    }
     void PauseTime()
     {
         powerTimer.Stop();fanTimer.Stop();playClock.Reset();recordPlay=false;manualPause=true;
-        clockControl.Content="Run";
+        ClockDisplay();
     }
     void PlayPause()
     {
         if(powerTimer.IsEnabled){PauseTime();return;}
         manualPause=false;playClock.Restart();recordPlay=true;powerTimer.Start();FanMotion();
-        clockControl.Content="Pause";
+        ClockDisplay();
     }
     void Jump(int seconds){PauseTime();recordPlay=true;Advance(seconds);}
     void Advance(double seconds)
@@ -86,7 +112,8 @@ sealed partial class BoardWindow
     }
     void FanMotion()
     {
-        if(powerTimer.IsEnabled && Board.Parts.Any(p=>(p.Model=="airking-9212" || p.Model==SplitAir.Id && AirControl.For(p).Delta()>0) && session.Meter?.Powered.Contains(p.Id)==true)){
+        if(powerTimer.IsEnabled && session.Meter is EnergyReading meter && Board.Parts.Any(p=>
+           meter.Powered.Contains(p.Id) && (p.Model=="airking-9212" || p.Model==SplitAir.Id && meter.State.Room(p).Running))){
             if(!fanTimer.IsEnabled){fanClock.Restart();fanTimer.Start();}
         }else fanTimer.Stop();
     }
@@ -95,7 +122,8 @@ sealed partial class BoardWindow
         // Powered systems run across every equipment pane. Browsing the
         // library on an empty board must not write a new energy snapshot.
         if(!closed && !powerTimer.IsEnabled && !manualPause &&
-           Board.Parts.Any(p=>p.On && BoardSession.IsHybrid(p)))PlayPause();
+           Board.Parts.Any(p=>p.On && BoardSession.IsHybrid(p) ||
+               AirControl.Supports(p) && Board.Energy?.Rooms?.ContainsKey(p.Id)==true))PlayPause();
         var before=session.Meter;
         session.Meter=EnergySimulation.Step(session.Site,Board,0);
         if(before==null || !before.Powered.SetEquals(session.Meter.Powered))cached=null;
@@ -105,13 +133,11 @@ sealed partial class BoardWindow
     void UpdateMeters()
     {
         if(session.Meter is not EnergyReading m)return;
-        clockControl.Content=powerTimer.IsEnabled?$"Pause  {Rates[rateIndex]:N0}×":"Run";
         if(!powerPage)
         {
             if(devicePower!=null && session.Selected is BoardPart d)
                 devicePower.Text=DeviceReading(d,m);
-            if(airMeter!=null && session.Selected is BoardPart ac && AirControl.Supports(ac))
-                airMeter.Text=AirMeterText(ac,m);
+            refreshAir?.Invoke(m);
             return;
         }
         if(totals==null || now==null || bank==null || notice==null)return;
@@ -136,13 +162,13 @@ sealed partial class BoardWindow
         if(d.Spec.Kind==DeviceKind.Battery && EnergySimulation.CapacityWh(d)>0)
             return $"{m.State.StoredWh.GetValueOrDefault(d.Id)/EnergySimulation.CapacityWh(d):P1}   ·   {draw}   ·   {(m.Reporting.Contains(d.Id)?"BMS linked":"local only")}";
         if(BoardSession.IsHybrid(d))return $"PV {m.SolarByInverter.GetValueOrDefault(d.Id):N0} W   ·   AC {draw}   ·   {m.ReportingByInverter.GetValueOrDefault(d.Id)?.Length??0} linked";
+        if(AirControl.Supports(d))
+        {
+            var air=new AirReadout(d,m);
+            return $"Room {air.Temperature}\n{air.Target}   ·   Fan {AirControl.For(d).FanName(d)}\n{air.Status}   ·   {draw}";
+        }
         if(d.Spec.Style=="appliance" && m.Powered.Contains(d.Id)){
             int volts=d.Model=="ev-240"?240:120;
-            if(AirControl.Supports(d)){
-                var remote=AirControl.For(d);
-                string setting=remote.Mode==AirMode.Fan?"Fan only":$"{remote.Mode} {remote.TargetF}°F";
-                return $"{draw}   ·   {setting}   ·   {remote.FanName(d)}";
-            }
             return $"{draw}   ·   {volts} V   ·   {watts/volts:0.##} A";
         }
         if(PlugFit.Service(d.Spec) && m.Powered.Contains(d.Id))return $"{draw}   ·   120 / 240 V";
@@ -158,8 +184,7 @@ sealed partial class BoardWindow
             if(session.Commit(Board with {Variations=!Board.Variations}))Refresh(false);
             else Say();
         });
-        var speed=Choice(Rates.Select(v=>$"{v:N0}×   ·   {v:N0} s per second").ToArray(),rateIndex);
-        speed.SelectionChanged+=(_,_)=>{if(speed.SelectedIndex>=0){rateIndex=speed.SelectedIndex;if(powerTimer.IsEnabled)playClock.Restart();UpdateMeters();}};
+        PlaybackSpeed();
         Pair("+15 min",()=>Jump(900),"+1 hour",()=>Jump(3600));
         totals=Caption("",true);pane.Children.Add(totals);
         Heading("Battery bank");

@@ -1,5 +1,32 @@
 namespace SolarEditor;
 
+// Keep the handset, power meters and cursor hint on the same snapshot.
+readonly record struct AirReadout(BoardPart Device,EnergyReading? Meter)
+{
+    AirControl Settings=>AirControl.For(Device);
+    RoomState Room=>Meter?.State.Room(Device)??RoomState.Initial(Device);
+    public double TemperatureF=>Room.TemperatureF;
+    public float Watts=>Meter?.DeviceW.GetValueOrDefault(Device.Id)??0;
+    public static string Degrees(double f)=>$"{f:0.#}°F / {(f-32)*5/9:0.#}°C";
+    public string Temperature=>$"{TemperatureF:0.00}°F / {(TemperatureF-32)*5/9:0.00}°C";
+    public string Target=>Settings.Mode==AirMode.Fan?"Fan only":$"Target {Degrees(Settings.TargetF)}";
+    public string Status=>!Device.On?"Off":Meter?.Powered.Contains(Device.Id)!=true?"No supply":
+        Settings.Mode==AirMode.Fan?"Fan only":
+        Room.Running?(Settings.Mode==AirMode.Heat?"Heating":"Cooling"):
+        Math.Abs(TemperatureF-Settings.TargetF)<1?"At target":"Compressor idle";
+    public string Ambient
+    {
+        get
+        {
+            var delta=Room.AmbientF-TemperatureF;
+            string label=Room.Running || Math.Abs(delta)<.01?"Ambient":
+                delta>0?"Warming toward":"Cooling toward";
+            return $"{label} {Degrees(Room.AmbientF)}";
+        }
+    }
+    public string Summary=>$"Room {Temperature}   ·   {Target}\n{Status}   ·   {Watts:N0} W   ·   Fan {Settings.FanName(Device)}";
+}
+
 // Coordinates are in metres on the face of the board. A solar feed references the
 // free negative end of a string. No long conductor is drawn through the building.
 sealed partial class BoardSession
@@ -309,24 +336,18 @@ sealed partial class BoardSession
                     _ when change==AirAction.Colder && settings.TargetF<=AirControl.Minimum(d)=>$"{settings.TargetF} °F minimum",
                     _ when change==AirAction.Warmer && settings.TargetF>=AirControl.Maximum=>$"{settings.TargetF} °F maximum",
                     _=>$"{settings.TargetF} °F"};
-                return $"{c.Name}  ·  {value}";
+                return $"{c.Name}  ·  {value}\n{new AirReadout(d,Meter).Summary}";
             }
             if(d.Spec.Style=="dhm1b" && d.OffMask==1 && c.Bit==-1)return "Battery breaker · Tripped · Click to reset";
             if(d.Model=="vornado-vh2" && c.Bit==0)return ((d.OffMask&1)==0?"High · 1,500 W":"Low · 750 W")+" · Click to switch";
+            if(AirControl.Supports(d))return $"{c.Name}  ·  Click to switch\n{new AirReadout(d,Meter).Summary}";
             bool on=c.Bit<0?d.On:(d.OffMask&(1<<c.Bit))==0;
             return c.Bit< -1?c.Name:$"{c.Name}  ·  {(on?"On":"Off")}  ·  Click to switch";
         }
         int id=CaseAt(at);
         if(id==0)return null;
         var device=Visible.Part(id);
-        if(AirControl.Supports(device))
-        {
-            var settings=AirControl.For(device);
-            var state=!device.On?"Off":Meter?.Powered.Contains(id)!=true?"No power":
-                settings.Mode==AirMode.Fan?$"Fan only  ·  {settings.FanName(device)}":
-                $"{settings.Mode}  ·  {settings.TargetF} °F  ·  Fan {settings.FanName(device)}";
-            return $"{device.HoverName()}  ·  {state}  ·  {Meter?.DeviceW.GetValueOrDefault(id)??0:0} W";
-        }
+        if(AirControl.Supports(device))return $"{device.HoverName()}\n{new AirReadout(device,Meter).Summary}";
         if(device.Spec.Kind==DeviceKind.Appliance)return $"{device.HoverName()}  ·  {Meter?.DeviceW.GetValueOrDefault(device.Id)??0:0} W";
         return device.Spec.Kind==DeviceKind.Breaker || device.Model is "load" or "ac-load" || PlugFit.Hinged(device.Spec) || device.Spec.Style is "portable-box" or "pv-box"
             ? $"#{id}  {device.HoverName()}" : null;

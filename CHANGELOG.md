@@ -2,6 +2,30 @@
 
 [Downloads](https://github.com/Salutatorian/solar-editor/releases/latest) · [Report a bug](https://github.com/Salutatorian/solar-editor/issues/new/choose) · [All commits](https://github.com/Salutatorian/solar-editor/commits/main)
 
+## 0.10.5 · Live room temperatures
+
+[Release](https://github.com/Salutatorian/solar-editor/releases/tag/v0.10.5) · [Changes since 0.10.4](https://github.com/Salutatorian/solar-editor/compare/v0.10.4...v0.10.5)
+
+In **Appliance practice → Equipment → Power**, click **Mini-split**. Set **68°F**, select **60×** and press **Run** if paused. Watch the room cool, then turn the unit off and watch the temperature climb.
+
+### Added
+
+- Each AC has a room that changes temperature over time. The remote shows the live room temperature, target, power and compressor status. You can pause or speed up the clock directly on the remote.
+- Saved projects keep the current temperature and compressor state. Older projects start from their test room setting or the default for that mode.
+
+### Changed
+
+- The mini-split reduces power as it nears the target. The window AC runs at nearly constant input until its compressor switches off. Both use only indoor fan power at the target and restart after 1°F of drift.
+- Turning a unit off or interrupting its supply stops active cooling. Room temperature drifts toward the simulated ambient temperature. Heating works in the opposite direction.
+- **Power variation** now controls fluctuations independently of the thermostat. The [model assumptions](APPLIANCES.md#what-the-thermostat-models) describe the fixed ambient temperatures and room properties.
+
+<details>
+<summary>See the mini-split at its 68°F target</summary>
+
+![A room at 68.02°F with only 16 W of indoor fan demand](docs/images/room-cutoff.png)
+
+</details>
+
 ## 0.10.4 · Air conditioner remotes
 
 [Release](https://github.com/Salutatorian/solar-editor/releases/tag/v0.10.4) · [Changes since 0.10.3](https://github.com/Salutatorian/solar-editor/compare/v0.10.3...v0.10.4)

@@ -148,7 +148,9 @@ partial record PowerBoard(BoardMount Mount,BoardPart[] Parts,BoardWire[] Wires)
     public PowerBoard Replace(BoardPart item)=>this with {Parts=Parts.Select(p=>p.Id==item.Id?item:
         p.Rack==item.Id?BatteryBays.At(p,item,p.Slot):p).ToArray()};
     public PowerBoard Remove(int id)=>this with {Parts=Parts.Where(d=>d.Id!=id).Select(d=>d.Rack==id?d with {Rack=0,Slot=0}:d).ToArray(),
-        Energy=Energy==null?null:Energy with {StoredWh=Energy.StoredWh.Where(v=>v.Key!=id).ToDictionary()},
+        Energy=Energy==null?null:Energy with {
+            StoredWh=Energy.StoredWh.Where(v=>v.Key!=id).ToDictionary(),
+            Rooms=Energy.Rooms?.Where(v=>v.Key!=id).ToDictionary()},
         Wires=Wires.Where(w=>w.From.Device!=id && w.To?.Device!=id).Select(w=>Math.Abs(w.Way)==id?w with {Way=0,BeforeWay=-1}:w).ToArray()};
 
     public string? Issue()
@@ -169,6 +171,11 @@ partial record PowerBoard(BoardMount Mount,BoardPart[] Parts,BoardWire[] Wires)
         if(Energy!=null && (Energy.StoredWh==null || Energy.Seconds is <0 or >3155760000 ||
             Energy.StoredWh.Any(p=>p.Value is <0 or >1e8 || !ids.Contains(p.Key)) || Energy.ProducedWh<0 || Energy.UsedWh<0))
             return "Invalid saved energy totals.";
+        if(Energy?.Rooms is { } rooms)
+        {
+            var units=Parts.Where(AirControl.Supports).Select(p=>p.Id).ToHashSet();
+            if(rooms.Any(r=>!units.Contains(r.Key) || !r.Value.Valid()))return "Invalid saved AC room state.";
+        }
         foreach(var battery in Parts.Where(d=>d.Rack!=0)){
             var rack=Parts.FirstOrDefault(d=>d.Id==battery.Rack);
             if(rack==null || !BatteryBays.Eligible(battery) || battery.Slot<1 ||

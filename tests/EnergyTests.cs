@@ -188,10 +188,11 @@ static class EnergyTests
             s.Down(from,0);s.Move(to,false);s.Up(to,false);
             Check(s.Board.At(plug)?.Has(socket)==true && s.Board.Issue()==null,model+" drag PLUG to socket: "+s.Message);
             if(model is SplitAir.Id or "vornado-vh2")Check(s.Board.At(plug)?.Limit==1.8288f,model+" six foot cord");
-            var fixedLoad=Step(site,s.Board,900);
+            bool air=AirControl.Supports(s.Board.Part(11));
+            var fixedLoad=Step(site,s.Board,air?0:900);
             Check(fixedLoad.LoadW==nominal && fixedLoad.DeviceW[11]==nominal && fixedLoad.DeviceW[7]==nominal &&
-                fixedLoad.DeviceW[8]==nominal && fixedLoad.State.UsedWh==nominal/4d && fixedLoad.Powered.Contains(11),
-                model+" exact fixed demand and 15-minute energy");
+                fixedLoad.DeviceW[8]==nominal && fixedLoad.State.UsedWh==(air?0:nominal/4d) && fixedLoad.Powered.Contains(11),
+                model+" rated demand at startup and consistent energy");
             s.Select(11);s.Fit(true);
             var power=s.Projected(BoardSession.Controls(s.Board.Part(11)).Single(c=>c.Bit==-1).At);
             s.Down(power,0);s.Up(power,false);
@@ -200,7 +201,6 @@ static class EnergyTests
             s.Down(to,2);s.Up(to,false);
             Check(s.Board.At(plug)==null && Step(site,s.Board,30).LoadW==0,model+" unplug removes demand");
             s.History(false);
-            if(model is WindowAir.Id or SplitAir.Id)AirRemotes(s.Board);
             var live=s.Board with {Variations=true};
             foreach(var disconnected in new[]{Off(live,7,4),Off(live,8),Off(live,11)})
             {
@@ -209,9 +209,14 @@ static class EnergyTests
                     model+" no leakage through switches");
             }
             var ratio=Enumerable.Range(0,61).Select(i=>Step(site,live with {Energy=new(i*10,[])},0).LoadW/nominal).ToArray();
-            var (min,max)=model switch {
-                "lg-lw8016er"=>(.075f,1f),"zone-air-9k"=>(.44f,1f),
-                "makita-bo4556"=>(.60f,1f),_=>(.985f,1.015f)};
+            if(air)
+            {
+                Check(ratio.Min()>.9 && ratio.Max()<1.1 && ratio.Max()>ratio.Min(),model+" modest variation at the same room temperature");
+                AirRemotes(s.Board);
+                AirRooms(s.Board);
+                continue;
+            }
+            var (min,max)=model=="makita-bo4556"?(.60f,1f):(.985f,1.015f);
             Check(ratio.Min()>=min-.0001 && ratio.Max()<=max+.0001 && ratio.Max()-ratio.Min()>.01,
                 model+" bounded running profile");
             var jump=Step(site,live,600);
@@ -220,14 +225,6 @@ static class EnergyTests
             Check(Math.Abs(jump.State.UsedWh-elapsed.Energy!.UsedWh)<.001 &&
                 Math.Abs(jump.State.StoredWh[2]-elapsed.Energy.StoredWh[2])<.001 &&
                 Math.Abs(jump.State.UsedWh-jump.LoadW/6)<.001,model+" jump agrees with irregular playback steps");
-            if(model=="lg-lw8016er")
-            {
-                Check(ratio.Min()<.09 && ratio.Max()>.98 && Math.Abs(jump.LoadW/nominal-.7205)<.001,
-                    "window compressor cycles between cooling and fan only");
-                var limited=Step(site,live.Replace(Device(8,"schneider-a9f74204")),600);
-                Check(limited.DemandW==jump.DemandW && limited.LoadW is >10 and <30 &&
-                    limited.Notes.Any(n=>n.Contains("Overload")),"simulated branch limit separates fan and cooling demand");
-            }
             if(model!="vornado-vh2")continue;
             s.Select(11);s.Fit(true);
             var heat=s.Projected(BoardSession.Controls(s.Board.Part(11)).Single(c=>c.Bit==0).At);
@@ -252,7 +249,7 @@ static class EnergyTests
         bool split=ac.Model==SplitAir.Id;
         void Expect(bool ok,string reason)=>Check(ok,ac.Model+" remote · "+reason);
 
-        // Read an unconfigured unit using exactly the pre-remote behavior.
+        // Opening an older project still starts at nominal cooling input.
         site.SetEquipment(source);
         var legacy=Project.Read(site.Snapshot()).Equipment!;
         Expect(legacy.Part(11).Climate==null && AirControl.For(legacy.Part(11))==new AirControl() &&
@@ -341,16 +338,131 @@ static class EnergyTests
             var high=Set(72,AirMode.Fan,AirFan.High);
             double lowFan=Wh(Set(72,AirMode.Fan,AirFan.Low)),highFan=Wh(high);
             Expect(lowFan>0 && highFan>lowFan && highFan<nominal,"fan-only low and high draw");
-            Expect(Math.Abs(Wh(Set(72,AirMode.Cool,AirFan.Low,68))-lowFan)<.01,
-                "cool room needs only the fan");
-            if(split)Expect(Math.Abs(Wh(Set(72,AirMode.Heat,AirFan.Low,78))-lowFan)<.01,
-                "warm room needs only the fan");
+            double fanNow=Step(site,Set(72,AirMode.Fan,AirFan.Low),0).LoadW;
+            Expect(Math.Abs(Step(site,Set(72,AirMode.Cool,AirFan.Low,68),0).LoadW-fanNow)<.01,
+                "already cool room starts with only the fan");
+            if(split)Expect(Math.Abs(Step(site,Set(72,AirMode.Heat,AirFan.Low,78),0).LoadW-fanNow)<.01,
+                "already warm room starts with only the fan");
             var unplugged=high with {Wires=high.Wires.Where(w=>!w.Has(new(11,"PLUG"))).ToArray()};
             foreach(var off in new[]{Off(high,11),unplugged,Off(high,7,4)})
             {
                 var r=Step(site,off,3600);
                 Expect(!r.Powered.Contains(11) && r.LoadW==0 && r.State.UsedWh==0,"off or unplugged fans draw nothing");
             }
+        }
+    }
+
+    static void AirRooms(PowerBoard source)
+    {
+        var site=Site();
+        var ac=source.Part(11);
+        void Expect(bool ok,string reason)=>Check(ok,ac.Model+" room · "+reason);
+        PowerBoard Advance(PowerBoard b,double seconds)=>b with {Energy=Step(site,b,seconds).State};
+        double Temp(PowerBoard b,int id=11)=>b.Energy!.Room(b.Part(id)).TemperatureF;
+        bool Runs(PowerBoard b,int id=11)=>b.Energy!.Rooms![id].Running;
+        var cooling=source.Replace(ac with {Climate=new(68)});
+
+        // Follow both thermostat transitions. A large jump can finish inside
+        // any cycle, so check the first stop and restart in short increments.
+        void Cycle(PowerBoard start,int initial,int target)
+        {
+            int direction=Math.Sign(target-initial);
+            double Remaining(PowerBoard b)=>direction*(target-Temp(b));
+            var first=Advance(start,60);
+            Expect(Runs(first) && Remaining(first)>0 && Remaining(first)<Math.Abs(initial-target),
+                "gradual first minute toward "+target);
+            var b=first;
+            while(Runs(b) && b.Energy!.Seconds<3600)b=Advance(b,5);
+            Expect(!Runs(b) && Math.Abs(Remaining(b))<.12 && b.Energy!.Seconds<3600,
+                "first compressor stop at "+target);
+            var idle=Step(site,b,0);
+            Expect(idle.Powered.Contains(11) && idle.LoadW>0 && idle.LoadW<Step(site,first,0).LoadW*.3,
+                "fan remains live at target with reduced input");
+            var off=Advance(Off(b,11),300);
+            Expect(!Runs(off) && Remaining(off)>Remaining(b) && Remaining(off)<Math.Abs(initial-target),
+                "unconditioned room drifts back toward ambient");
+            double until=b.Energy!.Seconds+3600,prior=Remaining(b);
+            while(!Runs(b) && b.Energy!.Seconds<until)
+            {
+                prior=Remaining(b);
+                b=Advance(b,prior<.8?5:1);
+            }
+            Expect(Runs(b) && prior is >.94 and <1.01 && Math.Abs(Remaining(b)-1)<.08 &&
+                Step(site,b,0).LoadW>idle.LoadW,"restart only after one degree of drift");
+        }
+        Cycle(cooling,80,68);
+        if(ac.Model==SplitAir.Id)Cycle(source.Replace(ac with {Climate=new(74,AirMode.Heat)}),64,74);
+
+        // A short call for cooling in the last fraction of a substep
+        // still has to pass the same branch limit as a continuous one.
+        if(ac.Model==WindowAir.Id)
+        {
+            var nearLimit=cooling.Replace(Device(8,"schneider-a9f74204")) with {
+                Energy=new EnergyState(0,[]){Rooms=new(){[11]=new(68.001,80,true)}}};
+            var blocked=Step(site,nearLimit,5);
+            Expect(blocked.LoadW==0 && blocked.DemandW>480 && blocked.State.Room(ac).TemperatureF>68.001 &&
+                !blocked.State.Room(ac).Running,"thermostat cutout cannot hide an overload");
+        }
+        var active=Advance(cooling,173);
+        double before=Temp(active);
+        var unplugged=active with {Wires=active.Wires.Where(w=>!w.Has(new(11,"PLUG"))).ToArray()};
+        var tripped=active.Replace(Device(8,"schneider-a9f74270"));
+        var depleted=Off(active,5) with {Energy=active.Energy! with {StoredWh=new(){[2]=0}}};
+        foreach(var stopped in new[]{Off(active,11),Off(active,8),Off(active,7,4),unplugged,tripped,depleted})
+        {
+            var later=Advance(stopped,300);
+            Expect(Temp(later)>before && Temp(later)<80 && !Runs(later) &&
+                later.Energy!.UsedWh==active.Energy!.UsedWh,"loss of supply stops cooling and energy draw");
+        }
+        var fan=Advance(active.Replace(ac with {Climate=new(68,AirMode.Fan)}),300);
+        Expect(Temp(fan)>before && !Runs(fan) && fan.Energy!.UsedWh>active.Energy!.UsedWh,
+            "fan consumes power without cooling the room");
+        Expect(Temp(active)==before && Runs(active),"advancing leaves prior room snapshots untouched");
+
+        var neighbor=Device(12,ac.Model) with {Y=.8f,Climate=new(72,AirMode.Fan,AirFan.Low,70)};
+        var pair=cooling with {Parts=[..cooling.Parts,neighbor],Wires=[..cooling.Wires,Link(12,"PLUG",7,"OUTLET 2")]};
+        var rooms=Advance(pair,173);
+        Expect(Temp(rooms)==before && Runs(rooms) && Temp(rooms,12)>70 && !Runs(rooms,12),
+            "two rooms evolve independently");
+        site.SetEquipment(rooms);
+        var saved=Project.Read(site.Snapshot());
+        var session=new BoardSession(saved);
+        Expect(Temp(session.Board)==before && Runs(session.Board) && Temp(session.Board,12)==Temp(rooms,12),
+            "save and reopen exact temperatures and compressor states");
+        session.Select(11);session.Delete();
+        Expect(!session.Board.Energy!.Rooms!.ContainsKey(11) && Temp(session.Board,12)==Temp(rooms,12),
+            "removing a unit clears only its room");
+        session.History(false);
+        Expect(Temp(session.Board)==before && Runs(session.Board),"undo restores the removed room");
+        Expect(session.ChangeAir(11,AirAction.RoomDown) && Math.Abs(Temp(session.Board)-(before-1))<.0001 &&
+            Temp(session.Board,12)==Temp(rooms,12),"manual room adjustment preserves fractional temperature");
+        session.History(false);
+        Expect(Temp(session.Board)==before && session.ChangeAir(11,AirAction.RoomUp) &&
+            Math.Abs(Temp(session.Board)-(before+1))<.0001,"undo room adjustment and raise live temperature");
+        Expect(session.ChangeAir(11,AirAction.FanOnly) && session.Toggle(11,-1) && session.Toggle(11,-1) &&
+            Math.Abs(Temp(session.Board)-(before+1))<.0001,"mode and power changes preserve room temperature");
+        Expect(session.ChangeAir(11,AirAction.Heat)==(ac.Model==SplitAir.Id) &&
+            session.ChangeAir(11,AirAction.Cool) && Math.Abs(Temp(session.Board)-(before+1))<.0001,
+            "direct Cool and supported Heat controls keep the current temperature");
+        Expect(session.ChangeAir(11,AirAction.Reset) && Temp(session.Board)==80 &&
+            Temp(session.Board,12)==Temp(rooms,12),"reset only the selected room");
+
+        foreach(bool vary in new[]{false,true})
+        {
+            var slow=cooling with {Variations=vary};
+            var realtime=slow;
+            for(int n=0;n<120;n++)realtime=Advance(realtime,1);
+            var accelerated=Advance(slow,120);
+            Expect(Math.Abs(Temp(accelerated)-Temp(realtime))<.03 &&
+                Math.Abs(accelerated.Energy!.UsedWh-realtime.Energy!.UsedWh)<.1,
+                "two minutes at one-second and accelerated playback rates agree");
+            var jump=Step(site,slow,3600);
+            for(int n=0;n<60;n++)slow=Advance(slow,60);
+            Expect(Math.Abs(jump.State.UsedWh-jump.LoadW)<.002 &&
+                Math.Abs(jump.State.StoredWh[2]-1536-jump.BatteryW)<.002 &&
+                Math.Abs(jump.State.ProducedWh-jump.SolarW)<.002,"integrated AC, battery and solar watts reconcile to Wh");
+            Expect(Math.Abs(jump.State.Room(ac).TemperatureF-Temp(slow))<.05 &&
+                Math.Abs(jump.State.UsedWh-slow.Energy!.UsedWh)<.1,"one-hour jump agrees with sixty one-minute steps");
         }
     }
 

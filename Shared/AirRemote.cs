@@ -14,19 +14,7 @@ namespace SolarEditor;
 
 sealed partial class BoardWindow
 {
-    TextBlock? airMeter;
-
-    static string AirMeterText(BoardPart p,EnergyReading m)
-    {
-        if(!p.On)return "OFF   ·   0 W";
-        if(!m.Powered.Contains(p.Id))return "NO SUPPLY   ·   0 W";
-        var c=AirControl.For(p);
-        float w=m.DeviceW.GetValueOrDefault(p.Id);
-        string state=c.Mode==AirMode.Fan?"FAN ONLY":c.Delta()<=0?"AT TARGET":
-            p.Model==WindowAir.Id && w<=AirDemand.For(p).FanW+4?"FAN CYCLE":
-            c.Mode==AirMode.Heat?"HEATING":"COOLING";
-        return $"{state}   ·   {w:N0} W   ·   {w/120:0.00} A";
-    }
+    Action<EnergyReading>? refreshAir;
 
     // Each handset acts only on the selected device. The live readout is
     // updated by the same meter as the Power pane, including breaker trips.
@@ -40,11 +28,6 @@ sealed partial class BoardWindow
             keepScroll=true;Refresh();
         }
         void Key(AirAction key)=>Changed(session.ChangeAir(part.Id,key));
-        void Mode(AirMode mode)
-        {
-            if(c.Mode!=mode)Changed(session.Commit(Board.Replace(part with {Climate=c with {Mode=mode}})));
-        }
-        static string Degrees(int f)=>$"{f}°F   /   {(f-32)*5/9d:0.#}°C";
         static Grid Row(params Button[] items)
         {
             var line=new Grid();
@@ -59,17 +42,18 @@ sealed partial class BoardWindow
         var handset=new StackPanel();
         var lcd=new StackPanel();
         var ink=Rgb(21,40,36);
-        void Screen(string value,double size,bool strong=false)
+        TextBlock Screen(string value,double size,bool strong=false)
         {
-            lcd.Children.Add(new TextBlock{Text=value,FontSize=size,Foreground=ink,TextAlignment=TextAlignment.Center,
-                FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,Margin=new Thickness(0,1,0,1)});
+            var line=new TextBlock{Text=value,FontSize=size,Foreground=ink,TextAlignment=TextAlignment.Center,
+                FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,Margin=new Thickness(0,1,0,1)};
+            lcd.Children.Add(line);return line;
         }
         Screen(fan?$"SPEED   /   {c.FanName(part).ToUpperInvariant()}":$"{c.Mode.ToString().ToUpperInvariant()}    /    FAN  {c.FanName(part).ToUpperInvariant()}",12,true);
         Screen(fan?"FAN ONLY":$"{c.TargetF}°F",fan?23:33,true);
         if(!fan)Screen($"{(c.TargetF-32)*5/9d:0.#}°C   set temperature",12);
-        airMeter=new TextBlock{FontSize=12,Foreground=ink,TextAlignment=TextAlignment.Center,
-            FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,6,0,1)};
-        lcd.Children.Add(airMeter);
+        var room=Screen("",15,true);
+        room.Margin=new Thickness(0,6,0,1);
+        var supply=Screen("",12,true);
         handset.Children.Add(new Border{Background=Rgb(177,200,189),BorderBrush=Rgb(75,95,87),
             BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(6),Padding=new Thickness(3,7,3,7),
             Margin=new Thickness(2,2,2,7),Child=lcd});
@@ -85,9 +69,9 @@ sealed partial class BoardWindow
         colder.IsEnabled=!fan && c.TargetF>AirControl.Minimum(part);
         warmer.IsEnabled=!fan && c.TargetF<AirControl.Maximum;
         handset.Children.Add(Row(colder,warmer));
-        var cool=Press("Cool",()=>Mode(AirMode.Cool),c.Mode==AirMode.Cool);
-        var blow=Press("Fan only",()=>Mode(AirMode.Fan),fan);
-        handset.Children.Add(split?Row(cool,Press("Heat",()=>Mode(AirMode.Heat),c.Mode==AirMode.Heat),blow):Row(cool,blow));
+        var cool=Press("Cool",()=>Key(AirAction.Cool),c.Mode==AirMode.Cool);
+        var blow=Press("Fan only",()=>Key(AirAction.FanOnly),fan);
+        handset.Children.Add(split?Row(cool,Press("Heat",()=>Key(AirAction.Heat),c.Mode==AirMode.Heat),blow):Row(cool,blow));
         handset.Children.Add(Row(Press(part.On?"Turn off":"Turn on",()=>Changed(session.Toggle(part.Id,-1))),
             Press("Fan  ·  "+c.FanName(part),()=>Key(AirAction.Fan))));
         var brand=Caption($"{(split?"ZONE AIR":"LG")}    /    REMOTE   {part.Id}");
@@ -96,20 +80,23 @@ sealed partial class BoardWindow
         pane.Children.Add(new Border{Background=UiTheme.Paper,BorderBrush=UiTheme.Rule,
             BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(18),Padding=new Thickness(10),
             Margin=new Thickness(3,9,3,5),Child=handset});
-        UpdateMeters();
-
-        var demand=AirDemand.For(part);
-        Heading($"Test room   ·   {Degrees(c.Room())}");
+        Heading("Simulation speed");
+        PlaybackSpeed(true);
+        var ambient=Caption("");pane.Children.Add(ambient);
         var down=ButtonFor("−1°F room",()=>Key(AirAction.RoomDown));
         var up=ButtonFor("+1°F room",()=>Key(AirAction.RoomUp));
-        down.IsEnabled=c.Room()>45;up.IsEnabled=c.Room()<105;pane.Children.Add(Row(down,up));
-        if(!part.On)Note("Turn the unit on to draw power at these settings.");
-        else if(fan)Note("Fan only. Temperature controls are inactive.");
-        else if(c.Delta()<=0)Note("Target reached. Only the indoor fan draws power when supplied.");
-        else if(!Board.Variations)Note($"Steady request   ·   {demand.Fixed:N0} W. Turn on variation in Power to simulate cycling or modulation.");
-        else if(split)Note($"Variable compressor   ·   {demand.Average:N0} W average request");
-        else Note($"Compressor   ·   {demand.Duty:P0} of each 10 min cycle\nAverage request   ·   {demand.Average:N0} W");
+        pane.Children.Add(Row(down,up));
+        refreshAir=m=>
+        {
+            var air=new AirReadout(part,m);
+            room.Text=$"Room   {air.Temperature}";
+            supply.Text=$"{air.Status.ToUpperInvariant()}   ·   {air.Watts:N0} W   ·   {air.Watts/120:0.00} A";
+            ambient.Text=air.Ambient;
+            down.IsEnabled=air.TemperatureF>45;
+            up.IsEnabled=air.TemperatureF<105;
+        };
+        UpdateMeters();
         Pair("Reset remote",()=>Key(AirAction.Reset),"Power",ShowPower);
-        Note("Room temperature stays fixed during each test. Tap Fan to change speed.");
+        Note("Speed affects the whole board. At 60×, one minute passes each second.");
     }
 }

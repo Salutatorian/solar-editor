@@ -78,7 +78,7 @@ sealed partial class BoardWindow:Window
         foreach(var kind in Enum.GetValues<DeviceKind>())
             Top(CategoryName(kind),()=>{serviceOnly=false;powerPage=false;library=kind;search="";boardPage=false;Refresh(false);});
         Top("Wireways",()=>{
-            powerPage=false;session.Select(0);library=null;boardPage=false;pane.Children.Clear();
+            powerPage=false;session.Select(0);library=null;boardPage=false;refreshAir=null;airClock=null;pane.Children.Clear();
 #if WINDOWS
             scroll.ScrollToTop();
 #else
@@ -149,7 +149,7 @@ sealed partial class BoardWindow:Window
     void Refresh(bool geometry=true)
     {
         if(geometry)cached=null;
-        meterRows.Clear();devicePower=null;airMeter=null;
+        meterRows.Clear();devicePower=null;refreshAir=null;airClock=null;
         example.IsEnabled=Board.Parts.Length==0;
         pane.Children.Clear();
 #if WINDOWS
@@ -210,11 +210,17 @@ sealed partial class BoardWindow:Window
             float.IsFinite(value)&&value>=min&&value<=max)return value;
         throw new FormatException($"Use a value from {min} to {max}.");
     }
-    ComboBox Choice(string[] names,int index)
+    ComboBox Choice(string[] names,int index,Button? beside=null)
     {
         var choice=new ComboBox{ItemsSource=names,SelectedIndex=index,Margin=new Thickness(2),
             HorizontalAlignment=HorizontalAlignment.Stretch,MaxDropDownHeight=330,FontSize=13};
-        pane.Children.Add(choice);
+        if(beside==null)pane.Children.Add(choice);
+        else
+        {
+            var row=new DockPanel();
+            DockPanel.SetDock(beside,Dock.Right);row.Children.Add(beside);
+            row.Children.Add(choice);pane.Children.Add(row);
+        }
         return choice;
     }
     void Description(DeviceSpec spec,bool title=true)

@@ -236,7 +236,11 @@ sealed partial class BoardWindow
             animated.Vertices.RemoveRange(liveVertices,animated.Vertices.Count-liveVertices);
             animated.Indices.RemoveRange(liveIndices,animated.Indices.Count-liveIndices);
             foreach(var fan in drawnBoard.Parts.Where(d=>d.Model is "airking-9212" or SplitAir.Id))
-                animated.DrawFanBlades(fan,session.Meter?.Powered.Contains(fan.Id)==true?fanAngle:0);
+            {
+                bool rotate=session.Meter is { } m && m.Powered.Contains(fan.Id) &&
+                    (fan.Model!=SplitAir.Id || m.State.Room(fan).Running);
+                animated.DrawFanBlades(fan,rotate?fanAngle:0);
+            }
 #if WINDOWS
             renderer.AttachmentCables(animated,float.IsNaN(lastRotation));
 #endif

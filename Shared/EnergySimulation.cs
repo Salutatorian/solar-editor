@@ -9,7 +9,7 @@ partial record PowerBoard
 }
 
 // Islanded, steady-state energy balance. No grid import/export, protection design,
-// surge timing, cable ampacity, thermal model or battery chemistry is inferred.
+// surge timing, cable ampacity, equipment thermal limits or battery chemistry is inferred.
 static class EnergySimulation
 {
     // EG4 6000XP manual pp. 4–5, 12kPV specification pp. 2–3, 18kPV manual
@@ -174,9 +174,10 @@ static class EnergySimulation
     // Phase 0 is a balanced line-to-line load. Track the actual poles a
     // breaker carries, including the return path for unbalanced 120 V loads.
     record Branch(int Id,bool L1,bool L2,bool N,double Amps);
-    record Load(int Id,double Nominal,int Phase,int[] Route,Branch[] Breakers,AirDemand? Air=null)
+    record Load(int Id,double Nominal,int Phase,int[] Route,Branch[] Breakers)
     {
         public double Watts {get;set;}=Nominal;
+        public AirRoom? Room {get;set;}
         public double L1=>Phase==0?Watts/2:Phase==1?Watts:0;
         public double L2=>Phase==0?Watts/2:Phase==2?Watts:0;
         public double Through(Branch b)=>(b.L1?L1:0)+(b.L2?L2:0);
@@ -265,11 +266,7 @@ static class EnergySimulation
                         chain.Add(device.Id);next=new(device.Id,"OUTLET 1");continue;
                     }
                     if(device.On && (device.Spec.Style=="appliance" || device.Model=="appliance"))
-                    {
-                        AirDemand? air=AirControl.Supports(device)?AirDemand.For(device):null;
-                        double watts=air?.Fixed??(device.Model=="appliance"?100:Appliances.Demand(device));
-                        yield return new(device.Id,watts,outletPhase,[..chain],breakers,air);
-                    }
+                        yield return new(device.Id,device.Model=="appliance"?100:Appliances.Demand(device),outletPhase,[..chain],breakers);
                     break;
                 }
             }
@@ -391,31 +388,6 @@ static class EnergySimulation
         double delta=Math.PI*span/period;
         return Math.Sin(Math.Tau*time/period+phase)*(delta==0?1:Math.Sin(delta)/delta);
     }
-    // The default target runs seven minutes in ten. A colder request extends that run.
-    // Integrate the time actually spent cooling across any number of cycles.
-    static double CompressorDuty(int id,double time,double span,double duty)
-    {
-        if(duty<=0 || duty>=1)return duty;
-        const double cycle=600;
-        double cooling=duty*cycle;
-        double center=time+37d*id%300;
-        if(span==0)return center%cycle<cooling?1:0;
-        double RunTime(double t)=>Math.Floor(t/cycle)*cooling+Math.Min(cooling,t%cycle);
-        return Math.Clamp((RunTime(center+span/2)-RunTime(center-span/2))/span,0,1);
-    }
-    static double AirWatts(AirDemand air,int id,double t,double dt)
-    {
-        if(air.Effort<=0)return air.FanW;
-        if(air.Window)
-        {
-            double run=CompressorDuty(id,t,dt,air.Duty);
-            double ripple=.65*Wave(t,dt,29,1.1)+.35*Wave(t,dt,53);
-            return air.FanW+(air.RatedW*.995-air.FanW)*run+air.RatedW*.005*ripple;
-        }
-        double drift=.16*Wave(t,dt,718,id*.5)+.09*Wave(t,dt,167,id*.8)+.03*Wave(t,dt,47);
-        return air.FanW+(air.Average-air.FanW)*(1+drift/(.72-air.FanW/air.RatedW));
-    }
-
     static double DemandScale(string model,int id,double t,double dt)
     {
         double voltage=.65*Wave(t,dt,29,1.1)+.35*Wave(t,dt,53);
@@ -446,6 +418,12 @@ static class EnergySimulation
         HashSet<int> reporting=[];
         HashSet<string> notes=[];
         var islands=Resolve(site,board,notes);
+        // Rooms outlive their electrical path. Include switched-off, disconnected
+        // and unsupplied units so their temperature continues to drift.
+        var rooms=board.Parts.Where(AirControl.Supports)
+            .ToDictionary(part=>part.Id,part=>new AirRoom(part,state.Room(part)));
+        foreach(var load in islands.SelectMany(i=>i.Loads))
+            load.Room=rooms.GetValueOrDefault(load.Id);
         var inverters=board.Parts.Where(p=>p.Spec.Kind==DeviceKind.Inverter).ToArray();
         var links=inverters.ToDictionary(p=>p.Id,_=>Array.Empty<int>());
         var perInverter=inverters.ToDictionary(p=>p.Id,_=>0f);
@@ -460,7 +438,8 @@ static class EnergySimulation
         int skyCount=location?(int)Math.Clamp(Math.Ceiling(seconds/300),1,576):1;
         // Keep roof shading at the existing cadence. Only the cheaper load
         // and cloud profiles need the finer time grid for limit crossings.
-        int perSky=board.Variations?(int)Math.Clamp(Math.Ceiling(seconds/skyCount/5),1,4320/skyCount):1;
+        bool dynamicLoads=board.Variations || rooms.Count>0;
+        int perSky=dynamicLoads?(int)Math.Clamp(Math.Ceiling(seconds/skyCount/5),1,4320/skyCount):1;
         int count=perSky*skyCount;
         double dt=seconds/count,hours=dt/3600;
         Dictionary<int,Power> sunlight=[];
@@ -476,12 +455,21 @@ static class EnergySimulation
             double light=location && board.Variations ? .91+.06*Wave(t,dt,331)+.03*Wave(t,dt,89) : 1;
             foreach(var group in islands)
             {
-                if(board.Variations)
+                if(dynamicLoads)
                 {
                     foreach(var d in group.Loads)
-                        if(d.Nominal>0)d.Watts=d.Air is { } air?AirWatts(air,d.Id,t,dt):
-                            d.Nominal*DemandScale(models[d.Id],d.Id,t,dt);
+                    {
+                        if(d.Room!=null)
+                        {
+                            double ripple=board.Variations?.65*Wave(t,dt,29,1.1)+.35*Wave(t,dt,53):0;
+                            d.Watts=d.Room.Request(dt,ripple);
+                        }
+                        else if(board.Variations && d.Nominal>0)d.Watts=d.Nominal*DemandScale(models[d.Id],d.Id,t,dt);
+                    }
                     group.Overloaded=Overload(group);
+                    if(!group.Overloaded)
+                        foreach(var d in group.Loads)
+                            if(d.Room!=null)d.Watts=d.Room.MeanWatts;
                 }
                 double watts=group.Loads.Sum(d=>d.Watts);
                 demand+=watts/count;
@@ -536,6 +524,7 @@ static class EnergySimulation
                 Mark(group.Inverter.Id,watts*fraction);
                 foreach(var load in group.Loads)
                 {
+                    if(load.Room!=null)load.Room.Supply=fraction;
                     Mark(load.Id,load.Watts*fraction);
                     foreach(var id in load.Route)Mark(id,load.Watts*fraction);
                     foreach(var b in load.Breakers)Mark(b.Id,load.Through(b)*fraction);
@@ -547,13 +536,15 @@ static class EnergySimulation
                     foreach(var id in feed.Route)Mark(id,flow);
                 }
             }
+            foreach(var room in rooms.Values)room.Advance(dt);
         }
         if(islands.Count>0 && !panels)notes.Add("No active solar pair in the tracker window.");
         if(board.Parts.Any(p=>p.Model=="appliance"))notes.Add("Generic plug-in appliance assumes 100 W.");
         if(active.Length>0 && reporting.Count==0)notes.Add("No BMS data link. Charge is estimated.");
         if(board.Variations)notes.Add("Illustrative load variation. Passing clouds affect Location sun only.");
         notes.Add("Simulation only · fixed conversion losses, idle draw and a 30% initial charge. No grid supply.");
-        var updated=new EnergyState(state.Seconds+seconds,stored,state.ProducedWh+solar*seconds/3600,state.UsedWh+ac*seconds/3600);
+        var updated=new EnergyState(state.Seconds+seconds,stored,state.ProducedWh+solar*seconds/3600,state.UsedWh+ac*seconds/3600)
+            {Rooms=rooms.Count==0?null:rooms.ToDictionary(r=>r.Key,r=>r.Value.State)};
         return new(updated,(float)solar,(float)battery,(float)ac,(float)demand,(float)active.Sum(b=>b.Capacity),
             (float)active.Sum(b=>stored[b.Id]),device,reporting,notes.ToArray())
             { ReportingByInverter=links,SolarByInverter=perInverter,Powered=powered };
