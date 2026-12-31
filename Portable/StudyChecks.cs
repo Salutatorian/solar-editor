@@ -75,6 +75,54 @@ internal sealed partial class PortableWindow
             throw new Exception("Direct power on an empty project created equipment or hid the controls.");
         empty.Close();
         Console.WriteLine("Power simulation stays accessible across all equipment tabs with live and paused clocks.");
+        var grid=Project.Read(File.ReadAllText(System.IO.Path.Combine(PortableApp.Samples,"Grid backup practice.solar")));
+        var snapshot=grid.Snapshot();
+        var backup=new BoardWindow(grid,1){Width=870,Height=560};
+        Open(backup);
+        var toggle=In<Button>(backup).Single(x=>x.Content?.ToString()?.StartsWith("Pause  ")==true);
+        Click(toggle);
+        Click(Find(backup,"Inverter settings"));backup.UpdateLayout();
+        TextBox Input(string title)=>In<TextBox>(backup).Single(t=>Avalonia.Automation.AutomationProperties.GetName(t)==title);
+        var charge=Input("AC charge limit (W)");
+        var restart=Input("Restart AC (%)");
+        var save=Find(backup,"Save settings");
+        if(Input("Reserve (%)").Text!="10" || restart.Text!="20" || Input("Start (%)").Text!="20" ||
+            Input("Stop (%)").Text!="40" || charge.Text!="2000")
+            throw new Exception("Missing grid thresholds in the compact inspector. "+string.Join(", ",In<TextBox>(backup).Select(f=>f.Text)));
+        var before=backup.Board;
+        var gridOn=EnergySimulation.Step(grid,before,0);
+        if(gridOn.GridW<=0 || gridOn.LoadW<=0 || gridOn.BatteryW<=0)
+            throw new Exception("Grid example did not import and recharge.");
+        restart.Text="9";Click(save);
+        if(before!=backup.Board)throw new Exception("Restart below reserve accepted.");
+        restart.Text="20";charge.Text="1200";Click(save);backup.UpdateLayout();
+        if(backup.Board.Part(1).Policy?.ChargeWatts!=1200 || EnergySimulation.Step(grid,backup.Board,0).GridW>=gridOn.GridW)
+            throw new Exception("Changing the charge limit did not change import.");
+        Click(Find(backup,"Grid input on · Simulate outage"));backup.UpdateLayout();
+        var cut=EnergySimulation.Step(grid,backup.Board,0);
+        if(cut.GridW!=0 || cut.LoadW!=0 || cut.BatteryW<=0 || !cut.ChargingOnly.Contains(1) ||
+            !In<TextBlock>(backup).Any(t=>t.Text?.Contains("AC restarts at 20%")==true))
+            throw new Exception("Outage did not leave PV recovery active.");
+        Click(Find(backup,"Grid input off · Restore supply"));backup.UpdateLayout();
+        if(EnergySimulation.Step(grid,backup.Board,0).LoadW<=0)throw new Exception("Grid input failed to restore loads.");
+        Click(Find(backup,"Power simulation"));backup.UpdateLayout();
+        if(!Find(backup,"Run 24 hours").IsEnabled || !Equals(toggle.Content,"Run"))
+            throw new Exception("Inverter settings changed the playback state.");
+        backup.Close();
+        if(grid.Snapshot()!=snapshot)throw new Exception("Grid preview modified the original project.");
+        var gridDay=new DayWindow(grid,grid.Equipment!);
+        Open(gridDay);
+        await Ready(gridDay,"Shade map");
+        var imports=In<ComboBox>(gridDay).Single(c=>Equals(c.SelectedItem,"Battery charge"));
+        imports.SelectedItem="Grid import";
+        gridDay.UpdateLayout();
+        var curves=In<DayPlot>(gridDay).Single().Children.OfType<Avalonia.Controls.Shapes.Polyline>().ToArray();
+        if(!Equals(imports.SelectedItem,"Grid import") || curves.Length!=2 ||
+            curves.Any(p=>p.Points.Count<577) || curves.All(p=>p.Points.All(q=>q.Y==p.Points[0].Y)))
+            throw new Exception("Missing interval grid import comparison.");
+        gridDay.Close();
+        if(grid.Snapshot()!=snapshot)throw new Exception("Grid day test modified the example.");
+        Console.WriteLine("Inverter limits, solar recovery, wired grid outage, restoration and discard verified.");
         var timer=new ScheduleWindow(b,example.Sun,12);
         Open(timer);
         await Ready(timer,"Save schedules");
@@ -96,6 +144,7 @@ internal sealed partial class PortableWindow
         if(dawn<=slider.Value || dawn<=18*3600 || dawn>=22*3600)
             throw new Exception("First gap must precede local sunrise in Overnight practice.");
         var chart=In<ComboBox>(day).Single(c=>Equals(c.SelectedItem,"Battery charge"));
+        if(chart.Items.Contains("Grid import"))throw new Exception("Off-grid study advertised a grid input.");
         chart.SelectedItem="Room temperature";
         day.UpdateLayout();
         if(!Equals(chart.SelectedItem,"Room temperature") || !In<DayPlot>(day).Any(p=>p.Children.Count>25))

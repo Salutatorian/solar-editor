@@ -8,18 +8,18 @@ partial record PowerBoard
     public bool Variations {get;init;}
 }
 
-// Islanded, steady-state energy balance. No grid import/export, protection design,
+// Steady-state energy balance. Grid import is opt-in. No export, protection design,
 // surge timing, cable ampacity, equipment thermal limits or battery chemistry is inferred.
 static partial class EnergySimulation
 {
     // EG4 6000XP manual pp. 4–5, 12kPV specification pp. 2–3, 18kPV manual
     // pp. 3–4 (see InverterCatalog). Off-grid simulation uses fixed efficiencies
     // and rounded idle watts. It does not reproduce proprietary control curves.
-    record Profile(double Ac,double Leg,double MaxPv,double TrackerW,double[] Amps,
+    record Profile(double Ac,double Input,double Leg,double MaxPv,double TrackerW,double[] Amps,
         double TotalAmps,double Low,double High,double ChargeA,double DischargeA,double Idle);
-    static readonly Profile Xp=new(6000,3000,8000,4000,[17,17],34,120,385,125,140,50);
-    static readonly Profile Twelve=new(8000,4000,12000,12000,[25,25],41.6,120,500,167,167,55);
-    static readonly Profile Eighteen=new(12000,8000,18000,18000,[25,15,15],55,140,500,250,250,70);
+    static readonly Profile Xp=new(6000,9000,3000,8000,4000,[17,17],34,120,385,125,140,50);
+    static readonly Profile Twelve=new(8000,8000,4000,12000,12000,[25,25],41.6,120,500,167,167,55);
+    static readonly Profile Eighteen=new(12000,12000,8000,18000,18000,[25,15,15],55,140,500,250,250,70);
     const double Conversion=.93,Tracking=.99;
     static readonly Regex rating=new(@"(\d+(?:\.\d+)?)\s*(kWh|V|A)\b",RegexOptions.CultureInvariant);
     static double Number(BoardPart p,string unit)
@@ -31,9 +31,15 @@ static partial class EnergySimulation
     public static float CapacityWh(BoardPart battery)=>battery.Spec.Kind==DeviceKind.Battery?
         (float)(1000*Number(battery,"kWh")):0;
 
+    // Vmp values are stored as floats. Use the same resolution for the
+    // what-if preview and the actual tracker window, including exact edges.
+    internal static double TrackerVoltage(double volts)=>Math.Round(volts,4);
+
     public static Sky SkyAt(Sky sky,double seconds)
     {
-        if(sky.Mode!=Mode.Location || seconds==0)return sky;
+        if(!sky.Moving)return sky;
+        if(sky.Mode==Mode.Weather)sky=sky with {Mode=Mode.Location};
+        if(seconds==0)return sky;
         // Advance absolute time once, even through a daylight-saving fold or gap.
         var utc=sky.Time.AddHours(-sky.Offset).AddSeconds(seconds);
         var local=sky.AtUtc(utc);
@@ -47,6 +53,7 @@ static partial class EnergySimulation
         readonly Dictionary<Jack,List<Jack>> edges=[];
         readonly Dictionary<Jack,HashSet<Jack>> nets=[];
         public readonly Dictionary<Jack,Jack> Mate=[];
+        public readonly HashSet<Jack> Loose=[];
         public readonly Dictionary<int,BoardPart> Parts;
         public Circuit(PowerBoard b)
         {
@@ -62,6 +69,7 @@ static partial class EnergySimulation
                 {
                     Link(wire.From,target);Mate[wire.From]=target;Mate[target]=wire.From;
                 }
+                else Loose.Add(wire.From);
             foreach(var p in b.Parts)
             {
                 var s=p.Spec;
@@ -174,7 +182,23 @@ static partial class EnergySimulation
         }
     }
 
-    record Pack(int Id,double Capacity,double MaxW,int[] Switches);
+    record Pack(int Id,double Capacity,double ChargeW,double DischargeW,int[] Switches);
+    // Continuous simulation ceilings from the product sheets linked in
+    // POWER.md. Use nominal voltage for ratings stated in amps. Do not
+    // substitute peak or time-limited ratings for continuous operation.
+    internal static (double Charge,double Discharge) PackLimits(BoardPart pack)
+    {
+        double both=pack.Model switch {
+            "eg4-ll-48" or "eg4-lp4-48-v2" or "eg4-lp4-48-v2-auto" or "eg4-wall-100-in"
+                or "victron-ng-512-100" or "deye-rw-g106"=>5120,
+            "eg4-wall-280-aw"=>140*51.2,
+            "pylontech-us5000"=>100*48,
+            "pylontech-us3000c"=>37*48, // recommended, higher ratings are short bursts
+            "deye-rw-f16"=>160*51.2,
+            _=>0
+        };
+        return pack.Model is "eg4-wall-314-aw" or "eg4-wall-314-in"?(8000,10200):(both,both);
+    }
     record ArrayFeed(int Id,Unit[] Panels,double Volts,int Tracker,int[] Route);
     // Phase 0 is a balanced line-to-line load. Track the actual poles a
     // breaker carries, including the return path for unbalanced 120 V loads.
@@ -196,25 +220,44 @@ static partial class EnergySimulation
         public readonly List<ArrayFeed> Arrays=[];
         public readonly List<Load> Loads=[];
         public readonly List<int> Communicating=[];
-        public SupplyFailure Failure;
+        public bool DataSupported=true;
+        public InverterPolicy Policy=InverterPolicy.For(inverter);
+        public GridPath? Grid;
+        public InverterCycle Cycle;
+        public BatteryDispatch Controller=null!;
+        // Topology is fixed over a solver call. Reuse it across clock ticks.
+        public (int Id,double Rating,(Branch Branch,Load Load)[] Paths)[]? Branches;
+        public TrackerSample[]? Trackers;
+        public readonly Dictionary<ArrayFeed,double> Available=[];
+        public double Potential;
     }
 
     static SupplyFailure Overload(Island island)
     {
         var limits=island.Limits;
-        var loads=island.Loads.Where(d=>!d.Isolated);
-        if(loads.Sum(d=>d.Watts)>limits.Ac || loads.Sum(d=>d.L1)>limits.Leg || loads.Sum(d=>d.L2)>limits.Leg)
-            return new(SupplyFault.Overload);
-        var paths=loads.SelectMany(d=>d.Breakers.Select(b=>(b,d)));
-        foreach(var branch in paths.GroupBy(p=>p.b.Id))
+        double watts=0,leg1=0,leg2=0;
+        foreach(var d in island.Loads)
         {
-            double ratingA=branch.First().b.Amps;
+            if(d.Isolated)continue;
+            watts+=d.Watts;leg1+=d.L1;leg2+=d.L2;
+        }
+        if(watts>limits.Ac || leg1>limits.Leg || leg2>limits.Leg)
+            return new(SupplyFault.Overload);
+        island.Branches??=island.Loads.SelectMany(d=>d.Breakers.Select(b=>(b,d)))
+            .GroupBy(p=>p.b.Id).Select(g=>(g.Key,g.First().b.Amps,g.ToArray())).ToArray();
+        foreach(var (id,ratingA,paths) in island.Branches)
+        {
             if(ratingA<=0)continue;
             // Fixed unity power factor. The two line currents oppose on N.
-            double l1=branch.Sum(p=>p.b.L1?p.d.L1:0)/120;
-            double l2=branch.Sum(p=>p.b.L2?p.d.L2:0)/120;
-            double n=Math.Abs(branch.Sum(p=>p.b.N?p.d.L1-p.d.L2:0))/120;
-            if(Math.Max(n,Math.Max(l1,l2))>ratingA)return new(SupplyFault.BranchOverload,branch.Key);
+            double l1=0,l2=0,n=0;
+            foreach(var (b,d) in paths)
+            {
+                if(d.Isolated)continue;
+                if(b.L1)l1+=d.L1;
+                if(b.L2)l2+=d.L2;
+                if(b.N)n+=d.L1-d.L2;
+            }
+            if(Math.Max(Math.Abs(n),Math.Max(l1,l2))>ratingA*120)return new(SupplyFault.BranchOverload,id);
         }
         return default;
     }
@@ -291,6 +334,8 @@ static partial class EnergySimulation
                 notes.Add($"#{inv.Id} has no off-grid performance profile.");continue;
             }
             var island=new Island(inv,spec);result.Add(island);
+            if(island.Policy.Grid!=GridMode.Off)island.Grid=FindGrid(c,inv.Id);
+            island.Cycle=board.Energy?.Cycles?.GetValueOrDefault(inv.Id)??default;
             var ports=inv.Spec.Ports;
             if((inv.OffMask&1)==0)
             foreach(var name in ports.Where(n=>n.StartsWith("BAT") && n.EndsWith('+')))
@@ -309,14 +354,17 @@ static partial class EnergySimulation
                         if(!island.Packs.Any(b=>b.Id==id))notes.Add("Shared banks run on the first inverter only.");
                         continue;
                     }
-                    // EG4 LL V2 spec p. 2: 51.2 V × 100 A continuous. Others
-                    // use a conservative illustrative 0.5 C limit, not a BMS curve.
-                    bool ll=p.Model=="eg4-ll-48";
-                    if(!ll)notes.Add("Other packs use an assumed 0.5 C limit.");
-                    island.Packs.Add(new(id,energy,ll?5120:energy*.5,switches));
+                    var (charge,discharge)=PackLimits(p);
+                    if(!p.Spec.Ports.Contains("BMS IN"))island.DataSupported=false;
+                    if(charge==0 || discharge==0)
+                    {
+                        notes.Add($"Battery #{id} uses an assumed 0.5 C limit.");
+                        charge=discharge=energy*.5;
+                    }
+                    island.Packs.Add(new(id,energy,charge,discharge,switches));
                     if(trial?.BatteryId==id)
                         for(int n=1;n<=trial.Batteries;n++)
-                            island.Packs.Add(new(-n,energy,ll?5120:energy*.5,switches));
+                            island.Packs.Add(new(-n,energy,charge,discharge,switches));
                 }
             }
             if(island.Packs.Count==0)notes.Add($"#{inv.Id} needs a connected, switched-on battery bank.");
@@ -329,7 +377,8 @@ static partial class EnergySimulation
                 if(tracker<0||tracker>=spec.Amps.Length)continue;
                 foreach(var (feed,route) in c.Strings(inv.Id,pv))
                 {
-                    if(feed.Model!="string" || incoming.Contains(feed.StringStart) || !panels.ContainsKey(feed.StringStart))continue;
+                    if(feed.Model!="string" || feed.StringStart==0 || incoming.Contains(feed.StringStart) ||
+                        !panels.ContainsKey(feed.StringStart))continue;
                     if(!claimedPv.Add(feed.StringStart))continue;
                     var members=new List<Unit>();int at=feed.StringStart;
                     while(panels.TryGetValue(at,out var panel) && members.Count<panels.Count)
@@ -341,19 +390,22 @@ static partial class EnergySimulation
                     // modules see the same light as its positive-end panel.
                     if(trial?.FeedId==feed.Id)
                         for(int n=0;n<trial.Panels;n++)members.Add(members[^1]);
-                    double volts=members.Sum(m=>m.Module.Volts);
+                    // Round only comparisons. Retain full precision for V × I
+                    // so a matched, unclipped string reproduces panel watts.
+                    double exact=members.Sum(m=>(double)m.Module.Volts);
+                    double volts=TrackerVoltage(exact);
                     // A wired string below the tracker minimum is exactly the
                     // case where adding panels can help. It remains inactive
                     // in the base case until the simulated minimum is reached.
                     if(extensions!=null && island.Packs.Count>0 && volts<=spec.High &&
                         members.All(m=>m.Module.Volts>0))
-                        extensions.Add(new(feed.Id,inv.Id,members.Count,volts,members[^1].Module.Volts,spec.Low,spec.High));
+                        extensions.Add(new(feed.Id,inv.Id,members.Count,exact,members[^1].Module.Volts,spec.Low,spec.High));
                     if(volts<spec.Low || volts>spec.High || members.Any(m=>m.Module.Volts<=0))
                     {
-                        notes.Add($"String #{feed.Id}: {volts:0.#} Vmp outside simulated {spec.Low}–{spec.High} V window.");
+                        notes.Add($"String #{feed.Id} · {volts:0.####} Vmp outside simulated {spec.Low}–{spec.High} V window.");
                         continue;
                     }
-                    island.Arrays.Add(new(feed.Id,[..members],volts,tracker,route));
+                    island.Arrays.Add(new(feed.Id,[..members],exact,tracker,route));
                 }
             }
             if((inv.OffMask&2)==0)
@@ -363,33 +415,72 @@ static partial class EnergySimulation
         return result;
     }
 
-    // Estimate the current in a series chain using the weakest illuminated
-    // module. Parallel branches on a common tracker share the lowest Vmp.
-    static Dictionary<ArrayFeed,double> Harvest(Island group,Dictionary<int,Power> sun,HashSet<string> notes,double light)
+    // Each series chain is limited by its weakest illuminated module.
+    // Cache that current only until the next roof/shade sample. Passing
+    // clouds still change clipping and the chosen tracker point each tick.
+    sealed class TrackerSample(ArrayFeed[] feeds)
     {
-        Dictionary<ArrayFeed,double> available=[];
+        public readonly ArrayFeed[] Feeds=feeds;
+        public readonly double[] Amps=new double[feeds.Length];
+        public void Sample(Dictionary<int,Power> sun)
+        {
+            for(int i=0;i<Feeds.Length;i++)
+            {
+                double current=double.PositiveInfinity;
+                foreach(var m in Feeds[i].Panels)
+                    current=Math.Min(current,Math.Max(0,sun.GetValueOrDefault(m.Id)?.Watts??0)/(double)m.Module.Volts);
+                Amps[i]=current;
+            }
+        }
+    }
+    // Approximate a string as constant current through its Vmp, then zero.
+    // Compare all the resulting knees at one shared voltage per tracker.
+    // This is a rectangular I-V approximation, not a bypass-diode model.
+    static void Harvest(Island group,Dictionary<int,Power> sun,HashSet<string> notes,double light,bool sample)
+    {
+        var available=group.Available;
+        available.Clear();
+        group.Trackers??=group.Arrays.GroupBy(f=>f.Tracker)
+            .Select(g=>new TrackerSample(g.OrderByDescending(f=>f.Volts).ToArray())).ToArray();
         double current=0;
         var s=group.Limits;
-        foreach(var array in group.Arrays.GroupBy(f=>f.Tracker))
+        double pv=0;
+        foreach(var array in group.Trackers)
         {
-            var volts=array.Min(a=>a.Volts);
-            var amps=array.ToDictionary(a=>a,a=>a.Panels.Min(m=>
-                light*Math.Max(0,sun.GetValueOrDefault(m.Id)?.Watts??0)/(double)m.Module.Volts));
-            var sum=amps.Values.Sum();
+            if(sample)array.Sample(sun);
+            double volts=0,sum=0,combined=0,best=0,usable=0;
+            double first=0;
+            for(int i=0;i<array.Feeds.Length;i++)
+            {
+                var feed=array.Feeds[i];
+                double amp=array.Amps[i]*light;
+                if(amp<=0)continue;
+                if(first==0)first=feed.Volts;
+                if(first!=feed.Volts)notes.Add("Unequal string voltages on a shared tracker. Estimated common operating point.");
+                combined+=amp;
+                double capped=Math.Min(combined,Math.Min(s.Amps[feed.Tracker],s.TrackerW/feed.Volts));
+                double watts=feed.Volts*capped;
+                if(watts<best || watts==best && feed.Volts<volts)continue;
+                best=watts;volts=feed.Volts;sum=combined;usable=capped;
+            }
             if(sum<=0)continue;
-            double usable=Math.Min(sum,Math.Min(s.Amps[array.Key],s.TrackerW/volts));
             if(usable<sum)notes.Add("Tracker clipping at the simulated current or power limit.");
             current+=usable;
-            foreach(var (feed,a) in amps)available[feed]=volts*usable*a/sum;
+            pv+=best;
+            for(int i=0;i<array.Feeds.Length;i++)
+            {
+                var feed=array.Feeds[i];
+                if(array.Amps[i]>0 && feed.Volts>=volts)available[feed]=best*array.Amps[i]*light/sum;
+            }
         }
-        double pv=available.Values.Sum();
+        group.Potential=pv;
         if(current>s.TotalAmps || pv>s.MaxPv)
         {
             double ratio=Math.Min(s.TotalAmps/current,s.MaxPv/pv);
             foreach(var key in available.Keys)available[key]*=ratio;
+            group.Potential*=ratio;
             notes.Add("Total solar input limited by inverter.");
         }
-        return available;
     }
 
     // A deterministic illustrative profile, not a weather forecast or a
@@ -445,13 +536,13 @@ static partial class EnergySimulation
             load.Room=rooms.GetValueOrDefault(load.Id);
         var inverters=board.Parts.Where(p=>p.Spec.Kind==DeviceKind.Inverter).ToArray();
         var links=inverters.ToDictionary(p=>p.Id,_=>Array.Empty<int>());
-        var perInverter=inverters.ToDictionary(p=>p.Id,_=>0f);
+        var perInverter=inverters.ToDictionary(p=>p.Id,_=>0d);
         var faults=inverters.Where(p=>p.On && !BoardSession.IsHybrid(p))
             .ToDictionary(p=>p.Id,_=>new SupplyFailure(SupplyFault.Unsupported));
         var packs=islands.ToDictionary(i=>i.Inverter.Id,i=>i.Packs.Select(p=>p.Id).ToArray());
         HashSet<int> powered=[];
         var active=islands.SelectMany(i=>i.Packs).ToArray();
-        var device=board.Parts.ToDictionary(p=>p.Id,p=>0f);
+        var device=board.Parts.ToDictionary(p=>p.Id,p=>0d);
         // A switched-on load without a circuit still requests energy in a
         // day study. It cannot draw current or contribute to a branch trip.
         BoardPart[] disconnected=[];
@@ -467,27 +558,42 @@ static partial class EnergySimulation
             disconnected=requested.Where(p=>!wired.Contains(p.Id)).ToArray();
             probe.CheckRoutes(disconnected,requested.Length>0,seconds>0);
         }
-        double solar=0,battery=0,ac=0,demand=0;
+        var cycles=state.Cycles?.ToDictionary()??new Dictionary<int,InverterCycle>();
+        var imports=inverters.ToDictionary(p=>p.Id,_=>0d);
+        Dictionary<int,string> blocked=[];
+        HashSet<int> gridActive=[],gridRequested=[],chargingOnly=[];
+        foreach(var g in islands)
+        {
+            g.Controller=new(g,stored);
+            if(g.Controller.Block is string why)
+            {
+                blocked[g.Inverter.Id]=why;notes.Add($"Grid #{g.Inverter.Id} unavailable. {why}");
+            }
+        }
+        double solar=0,battery=0,ac=0,demand=0,grid=0;
         var models=board.Parts.ToDictionary(p=>p.Id,p=>p.Model);
         bool panels=islands.Any(g=>g.Arrays.Count>0 && g.Packs.Count>0);
         var sample=new Project {Roofs=site.Roofs,Units=site.Units};
-        bool location=panels && site.Sun.Mode==Mode.Location;
+        bool location=panels && site.Sun.Moving;
+        if(site.Sun.Mode==Mode.Weather && site.Sun.WeatherTime==null)
+            notes.Add("No weather snapshot. Using local clear sky as the clock advances.");
         int skyCount=location?(int)Math.Clamp(Math.Ceiling(seconds/300),1,576):1;
         // Keep roof shading at the existing cadence. Only the cheaper load
         // and cloud profiles need the finer time grid for limit crossings.
         bool dynamicLoads=board.Variations || rooms.Count>0;
-        int perSky=dynamicLoads?(int)Math.Clamp(Math.Ceiling(seconds/skyCount/5),1,4320/skyCount):1;
+        int cadence=rooms.Count>0?1:5;
+        int perSky=dynamicLoads?(int)Math.Clamp(Math.Ceiling(seconds/skyCount/cadence),1,86400/cadence/skyCount):1;
         int count=perSky*skyCount;
-        double dt=seconds/count,hours=dt/3600;
+        double dt=seconds/count;
         Dictionary<int,Power> sunlight=[];
-        void Mark(int id,double watts)=>device[id]+=(float)(watts/count);
+        void Mark(int id,double watts)=>device[id]+=watts/count;
         for(int tick=0;tick<count;tick++)
         {
             double t=state.Seconds+(tick+.5)*dt;
             if(panels && tick%perSky==0)
             {
                 sample.Sun=SkyAt(site.Sun,state.Seconds+(tick+.5*perSky)*dt);
-                sunlight=probe?.Light??Solar.Estimate(sample);
+                sunlight=probe?.Light?.Invoke(sample.Sun)??Solar.Estimate(sample);
             }
             probe?.BeginTick(state.Seconds+tick*dt,dt);
             double light=location && board.Variations ? .91+.06*Wave(t,dt,331)+.03*Wave(t,dt,89) : 1;
@@ -498,13 +604,6 @@ static partial class EnergySimulation
             foreach(var group in islands)
             {
                 int source=group.Inverter.Id;
-                faults.Remove(source);
-                void Stop(SupplyFailure failure)
-                {
-                    faults[source]=failure;
-                    if(group.Loads.Any(l=>l.Watts>0 && !l.Isolated))
-                        probe?.Interrupted(source,failure);
-                }
                 if(dynamicLoads)
                 {
                     foreach(var d in group.Loads)
@@ -516,104 +615,161 @@ static partial class EnergySimulation
                         else if(board.Variations && d.Nominal>0)d.Watts=d.Nominal*DemandScale(models[d.Id],d.Id,t,dt);
                     }
                 }
-                foreach(var load in group.Loads)load.Isolated=false;
-                var pv=Harvest(group,sunlight,notes,light);
-                double potential=pv.Values.Sum();
-                trips.Check(group,stored,potential);
-                group.Failure=Overload(group);
-                if(group.Failure==default)
-                    foreach(var d in group.Loads)
-                        if(d.Room!=null)d.Watts=d.Room.MeanWatts;
-                double watts=0;
-                foreach(var load in group.Loads)
+                if(tick%perSky==0 || location && board.Variations)
+                    Harvest(group,sunlight,notes,light,tick%perSky==0);
+                var pv=group.Available;
+                double potential=group.Potential;
+                var dispatch=group.Controller;
+                double elapsed=0;
+                // A single inverter can move from loads to charge-only and
+                // back within a jump. Only integrate each actual time slice.
+                do
                 {
-                    demand+=load.Watts/count;
-                    if(!load.Isolated)watts+=load.Watts;
-                    else if(load.Watts>0)probe?.BranchTrip(load.Id);
-                }
-                if(group.Packs.Count==0){Stop(new(SupplyFault.NoBank));continue;}
-                var cfg=group.Limits;
-                if(group.Failure!=default)
-                {
-                    Stop(group.Failure);
-                    notes.Add($"Overload on #{group.Inverter.Id} or its AC branch. Reduce demand.");continue;
-                }
-                double need=watts/Conversion+cfg.Idle;
-                double balance=potential*Tracking-need;
-                bool charging=balance>=0;
-                double AvailableWh(Pack pack)=>charging?pack.Capacity-stored[pack.Id]:stored[pack.Id];
-                double MaxPackW(Pack pack)=>AvailableWh(pack)>1e-6?pack.MaxW:0;
-                double bankLimit=group.Packs.Sum(MaxPackW);
-                double maxW=Math.Min(bankLimit,(charging?cfg.ChargeA:cfg.DischargeA)*51.2);
-                if(!charging && -balance>maxW+1e-6)
-                {
-                    Stop(new(bankLimit==0?SupplyFault.Depleted:SupplyFault.BatteryLimit));
-                    notes.Add(bankLimit==0?"Bank depleted. Waiting for solar.":"Overload exceeds available battery power.");
-                    continue;
-                }
-                double target=charging?Math.Min(maxW,balance*Conversion):-balance;
-                // Share power in proportion to each pack's available headroom.
-                // The energy limit over this interval matters near empty and full.
-                double Deliverable(Pack p)=>hours==0?MaxPackW(p):Math.Min(MaxPackW(p),AvailableWh(p)/hours);
-                double total=group.Packs.Sum(Deliverable),actual=Math.Min(total,target);
-                foreach(var pack in group.Packs)
-                {
-                    var flow=total==0?0:Deliverable(pack)/total*actual*(charging?1:-1);
-                    var next=stored[pack.Id]+flow*hours;
-                    stored[pack.Id]=next<1e-8?0:next>pack.Capacity-1e-8?pack.Capacity:next;
-                    Mark(pack.Id,flow);
-                    foreach(int id in pack.Switches)Mark(id,flow);
-                    battery+=flow/count;
-                }
-                double fraction=!charging && target>0?Math.Min(1,actual/target):1;
-                if(fraction<.999999)
-                {
-                    notes.Add("Battery reached empty during this interval.");
-                    faults[source]=new(SupplyFault.Depleted);
-                    if(watts>0)probe?.Interrupted(source,faults[source],fraction);
-                }
-                double usedPv=charging?Math.Min(potential,(need+actual/Conversion)/Tracking):potential*fraction;
-                if(charging && usedPv<potential-.01)notes.Add("Unused solar curtailed by charge limit or full bank.");
-                solar+=usedPv/count;
-                perInverter[group.Inverter.Id]+=(float)(usedPv/count);
-                if(tick==count-1 && (balance>=0 || group.Packs.Any(p=>stored[p.Id]>1e-6)))
-                {
-                    powered.Add(group.Inverter.Id);
-                    foreach(var load in group.Loads)if(!load.Isolated)powered.Add(load.Id);
-                    links[group.Inverter.Id]=group.Communicating.ToArray();
-                    reporting.UnionWith(group.Communicating);
-                }
-                ac+=watts*fraction/count;
-                Mark(group.Inverter.Id,watts*fraction);
-                foreach(var load in group.Loads)
-                {
-                    if(load.Isolated)continue;
-                    if(load.Room!=null)load.Room.Supply=fraction;
-                    Mark(load.Id,load.Watts*fraction);
-                    foreach(var id in load.Route)Mark(id,load.Watts*fraction);
-                    foreach(var b in load.Breakers)Mark(b.Id,load.Through(b)*fraction);
-                }
-                if(potential>0)foreach(var (feed,available) in pv)
-                {
-                    var flow=usedPv*available/potential;
-                    Mark(feed.Id,flow);
-                    foreach(var id in feed.Route)Mark(id,flow);
-                }
+                    foreach(var load in group.Loads)load.Isolated=false;
+                    trips.Stage(group,dispatch.OutputReady);
+                    SupplyFailure overload=default;
+                    double Draw(Load d)=>overload==default && d.Room!=null?d.Room.MeanWatts:d.Watts;
+                    double watts,requested;
+                    BatteryDispatch.Flow flow;
+                    do
+                    {
+                        overload=dispatch.OutputReady?Overload(group):default;
+                        double l1=0;
+                        watts=requested=0;
+                        foreach(var d in group.Loads)
+                        {
+                            double draw=Draw(d);
+                            requested+=draw;
+                            if(d.Isolated)continue;
+                            watts+=draw;
+                            l1+=d.Phase==0?draw/2:d.Phase==1?draw:0;
+                        }
+                        flow=dispatch.Plan(potential,watts,l1,overload);
+                    }while(trips.RolledBack(flow.Supplies));
+                    if(overload!=default)notes.Add($"Overload on #{source} or its AC branch. Reduce demand.");
+                    var was=group.Cycle;
+                    double span=dispatch.Advance(flow,dt-elapsed);
+                    double from=dt==0?0:elapsed/dt;
+                    double share=dt==0?1:span/dt;
+                    double scale=share/count;
+                    if(span>0 && watts>0 && !flow.Supplies)
+                        probe?.InterruptedRange(source,flow.Failure,from,from+share);
+                    demand+=requested*scale;
+                    solar+=flow.Pv*scale;
+                    grid+=flow.Grid*scale;
+                    battery+=flow.Bank*scale;
+                    perInverter[source]+=flow.Pv*scale;
+                    imports[source]+=flow.Grid*scale;
+                    if(flow.Grid>0 && group.Policy.Grid==GridMode.Wired && group.Grid is {Connected:true} path)
+                    {
+                        Mark(path.Source,flow.Grid*share);
+                        foreach(var (id,mask) in path.Poles)
+                            Mark(id,share*(mask==1?flow.Line1:mask==2?flow.Grid-flow.Line1:flow.Grid));
+                    }
+                    if(flow.Supplies && flow.Pv<potential-.01)notes.Add("Unused solar curtailed by charge limit or full bank.");
+                    for(int k=0;k<group.Packs.Count;k++)
+                    {
+                        var pack=group.Packs[k];
+                        double transfer=dispatch.Rate(k)*share;
+                        Mark(pack.Id,transfer);
+                        foreach(int id in pack.Switches)Mark(id,transfer);
+                    }
+                    if(potential>0)foreach(var (feed,available) in pv)
+                    {
+                        double part=flow.Pv*available/potential*share;
+                        Mark(feed.Id,part);
+                        foreach(var id in feed.Route)Mark(id,part);
+                    }
+                    if(flow.Supplies)
+                    {
+                        ac+=watts*scale;
+                        Mark(source,watts*share);
+                    }
+                    foreach(var load in group.Loads)
+                    {
+                        if(load.Isolated)
+                        {
+                            if(span>0 && load.Watts>0)probe?.BranchTrip(load.Id,from);
+                            continue;
+                        }
+                        if(!flow.Supplies)continue;
+                        double draw=Draw(load)*share;
+                        if(load.Room!=null)load.Room.Supply+=share;
+                        Mark(load.Id,draw);
+                        foreach(var id in load.Route)Mark(id,draw);
+                        foreach(var b in load.Breakers)
+                            Mark(b.Id,load.Watts==0?0:load.Through(b)*draw/load.Watts);
+                    }
+                    elapsed+=span;
+                    if(dt-elapsed>1e-9)continue;
+                    // An event can land exactly on the right edge. Resolve
+                    // end-state contacts without consuming another interval.
+                    if((was!=group.Cycle || dispatch.Replan) && span>0){elapsed=dt;continue;}
+                    if(tick==count-1)
+                    {
+                        if(dispatch.OnGrid)gridRequested.Add(source);
+                        if(flow.Grid>0)gridActive.Add(source);
+                        else if(flow.InputLimited)
+                        {
+                            blocked[source]="Grid input too small for this demand.";
+                            notes.Add($"#{source} · {blocked[source]}");
+                        }
+                        if(flow.Supplies)
+                        {
+                            powered.Add(source);
+                            foreach(var d in group.Loads)if(!d.Isolated)powered.Add(d.Id);
+                        }
+                        else
+                        {
+                            faults[source]=flow.Failure;
+                            if(flow.Bank>0)chargingOnly.Add(source);
+                            notes.Add(flow.Failure.Fault switch {
+                                SupplyFault.Recovering=>$"#{source} · PV charging. AC restarts at {group.Policy.Restart}%.",
+                                SupplyFault.Depleted when group.Arrays.Count==0=>$"#{source} · At reserve. Check the PV switch, string pair and tracker voltage.",
+                                SupplyFault.Depleted=>$"#{source} · At reserve. Waiting for solar. AC restarts at {group.Policy.Restart}%.",
+                                SupplyFault.GridLimit=>$"#{source} · Grid input limit. Reduce AC demand.",
+                                SupplyFault.BatteryLimit when flow.Bank>0=>$"#{source} · AC demand exceeds available battery power. Solar continues charging.",
+                                SupplyFault.BatteryLimit=>"Overload exceeds available battery power.",
+                                SupplyFault.NoBank=>$"#{source} needs a connected, switched-on battery bank.",
+                                _=>$"Overload on #{source} or its AC branch. Reduce demand."
+                            });
+                        }
+                        if(flow.Supplies || flow.Bank>0)
+                        {
+                            links[source]=group.Communicating.ToArray();
+                            reporting.UnionWith(group.Communicating);
+                        }
+                    }
+                    break;
+                }while(true);
             }
             foreach(var room in rooms.Values)room.Advance(dt);
             probe?.EndTick();
         }
         if(islands.Count>0 && !panels)notes.Add("No active solar pair in the tracker window.");
         if(board.Parts.Any(p=>p.Model=="appliance"))notes.Add("Generic plug-in appliance assumes 100 W.");
-        if(active.Length>0 && reporting.Count==0)notes.Add("No BMS data link. Charge is estimated.");
+        if(islands.Any(g=>g.Packs.Any(p=>p.Id>0 && !g.Communicating.Contains(p.Id))))
+            notes.Add("Missing BMS link. Unreported pack charge is estimated.");
         if(board.Variations)notes.Add("Illustrative load variation. Passing clouds affect Location sun only.");
-        notes.Add("Simulation only · fixed conversion losses, idle draw and a 30% initial charge. No grid supply.");
+        if(seconds>0)
+            foreach(var g in islands)
+            {
+                if(g.Cycle==default)cycles.Remove(g.Inverter.Id);
+                else cycles[g.Inverter.Id]=g.Cycle;
+            }
+        notes.Add("Simulation only · estimated conversion losses and idle power. No grid export.");
         var updated=new EnergyState(state.Seconds+seconds,stored,state.ProducedWh+solar*seconds/3600,state.UsedWh+ac*seconds/3600)
             {Rooms=rooms.Count==0?null:rooms.ToDictionary(r=>r.Key,r=>r.Value.State),
-                HouseTrips=seconds==0?state.HouseTrips:trips.Saved};
+                HouseTrips=seconds==0?state.HouseTrips:trips.Saved,
+                ImportedWh=state.ImportedWh+grid*seconds/3600,
+                Cycles=seconds==0?state.Cycles:cycles.Count>0?cycles:null};
+        static Dictionary<int,float> Meter(Dictionary<int,double> values)=>values.ToDictionary(p=>p.Key,p=>(float)p.Value);
         return new(updated,(float)solar,(float)battery,(float)ac,(float)demand,(float)active.Sum(b=>b.Capacity),
-            (float)active.Sum(b=>stored[b.Id]),device,reporting,notes.ToArray())
-            { ReportingByInverter=links,SolarByInverter=perInverter,Powered=powered,
+            (float)active.Sum(b=>stored[b.Id]),Meter(device),reporting,notes.ToArray())
+            { ReportingByInverter=links,SolarByInverter=Meter(perInverter),Powered=powered,
+                GridW=(float)grid,GridByInverter=Meter(imports),GridBlocked=blocked,GridActive=gridActive,
+                GridRequested=gridRequested,ChargingOnly=chargingOnly,
+                MissingSolar=islands.Where(g=>g.Arrays.Count==0).Select(g=>g.Inverter.Id).ToHashSet(),
                 PacksByInverter=packs,Failures=faults,HouseTrips=trips.Active };
     }
 }

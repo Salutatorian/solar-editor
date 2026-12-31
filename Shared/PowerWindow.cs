@@ -87,6 +87,7 @@ sealed partial class BoardWindow
         }
         Meter(0,"Solar",solarMeter);Meter(1,"AC out",outputMeter);Meter(2,"Battery",batteryMeter);
         stack.Children.Add(line);
+        stack.Children.Add(chargeStatus);
         return new Border{Child=stack,Padding=new Thickness(11,8,11,9),
             BorderBrush=UiTheme.Rule,BorderThickness=new Thickness(0,0,0,1)};
     }
@@ -168,6 +169,7 @@ sealed partial class BoardWindow
         var before=session.Meter;
         session.Meter=EnergySimulation.Step(session.Site,Board,0);
         if(before==null || !before.Powered.SetEquals(session.Meter.Powered) ||
+            !before.ChargingOnly.SetEquals(session.Meter.ChargingOnly) ||
             !before.HouseTrips.SetEquals(session.Meter.HouseTrips))cached=null;
         FanMotion();
         UpdateMeters();
@@ -179,7 +181,8 @@ sealed partial class BoardWindow
         // advance the clock or replace an in-progress edit to show a reading.
         solarMeter.Text=ShortWatts(m.SolarW);
         outputMeter.Text=ShortWatts(m.LoadW);
-        batteryMeter.Text=m.CapacityWh>0?$"{100*m.StoredWh/m.CapacityWh:0.#}%":"No bank";
+        batteryMeter.Text=m.CapacityWh>0?ChargePercent(m.StoredWh,m.CapacityWh):"No bank";
+        ChargeBanner(m);
         UpdateTrace();
         if(!powerPage)
         {
@@ -187,6 +190,7 @@ sealed partial class BoardWindow
                 devicePower.Text=DeviceReading(d,m);
             refreshAir?.Invoke(m);
             refreshHouse?.Invoke(m);
+            refreshInverter?.Invoke(m);
             return;
         }
         if(totals==null || now==null || bank==null || notice==null)return;
@@ -196,14 +200,19 @@ sealed partial class BoardWindow
             $"{ApplianceSchedule.ClockAt(sky,m.State.Seconds):HH:mm:ss}   ·   {sky.Mode} sun (fixed)   ·   day {elapsed.Days+1}";
         string flow=m.BatteryW>0?"Charging":m.BatteryW<0?"Discharging":"Idle";
         totals.Text=$"AC demand    {m.DemandW:N0} W\n{flow}    {Math.Abs(m.BatteryW):N0} W";
-        bank.Text=(m.CapacityWh>0?$"{m.StoredWh/m.CapacityWh:P1}   ·   {m.StoredWh/1000:0.00} / {m.CapacityWh/1000:0.00} kWh":"No active bank")+
+        bank.Text=(m.CapacityWh>0?$"{ChargePercent(m.StoredWh,m.CapacityWh)}   ·   {Stored(m.StoredWh)} / {m.CapacityWh/1000:0.00} kWh":"No active bank")+
             $"\nBMS   {m.Reporting.Count} of {Board.Parts.Count(p=>p.Spec.Kind==DeviceKind.Battery)} reporting"+
-            $"\nGenerated   {m.State.ProducedWh/1000:0.000} kWh\nDelivered   {m.State.UsedWh/1000:0.000} kWh";
+            $"\nSolar   {m.State.ProducedWh/1000:0.000} kWh\nDelivered   {m.State.UsedWh/1000:0.000} kWh"+
+            (m.State.ImportedWh>0 || Board.Parts.Any(p=>p.Policy is {Grid:not GridMode.Off})?
+                $"\nGrid import   {m.State.ImportedWh/1000:0.000} kWh":"");
         foreach(var d in Board.Parts)
             if(meterRows.TryGetValue(d.Id,out var text))
                 text.Text=DeviceReading(d,m)+(d.Schedule==null?"":"\nDaily   "+d.Schedule.Label);
         notice.Text=string.Join("\n",m.Notes);
     }
+    static string ChargePercent(double wh,double capacity)=>wh>0 && wh<capacity*.001?"<0.1%":
+        wh<capacity && wh>capacity*.999?">99.9%":$"{100*wh/capacity:0.#}%";
+    static string Stored(double wh)=>wh>=1000?$"{wh/1000:0.00}":wh>0 && wh<1?"<1 Wh":$"{wh:0.#} Wh";
     static string DeviceReading(BoardPart d,EnergyReading m)
     {
         float watts=m.DeviceW.GetValueOrDefault(d.Id);
@@ -213,8 +222,9 @@ sealed partial class BoardWindow
         if(m.TimerOff.Contains(d.Id) && !AirControl.Supports(d))return "Scheduled off   ·   0 W";
         if(d.Spec.Style=="dhm1b" && d.OffMask==1)return "Tripped · Both poles open";
         if(d.Spec.Kind==DeviceKind.Battery && EnergySimulation.CapacityWh(d)>0)
-            return $"{m.State.StoredWh.GetValueOrDefault(d.Id)/EnergySimulation.CapacityWh(d):P1}   ·   {draw}   ·   {(m.Reporting.Contains(d.Id)?"BMS linked":"local only")}";
-        if(BoardSession.IsHybrid(d))return $"PV {m.SolarByInverter.GetValueOrDefault(d.Id):N0} W   ·   AC {draw}   ·   {m.ReportingByInverter.GetValueOrDefault(d.Id)?.Length??0} linked";
+            return $"{ChargePercent(m.State.StoredWh.GetValueOrDefault(d.Id),EnergySimulation.CapacityWh(d))}   ·   {draw}   ·   {(m.Reporting.Contains(d.Id)?"BMS linked":"local only")}";
+        if(BoardSession.IsHybrid(d))return $"PV {m.SolarByInverter.GetValueOrDefault(d.Id):N0} W   ·   AC {draw}   ·   {m.ReportingByInverter.GetValueOrDefault(d.Id)?.Length??0} linked"+
+            (d.Policy is {Grid:not GridMode.Off}?"\n"+GridSummary(d,m):"");
         if(AirControl.Supports(d))
         {
             var air=new AirReadout(d,m);
@@ -242,6 +252,8 @@ sealed partial class BoardWindow
         totals=Caption("",true);pane.Children.Add(totals);
         Heading("Battery bank");
         bank=Caption("");pane.Children.Add(bank);
+        if(Board.Parts.FirstOrDefault(BoardSession.IsHybrid) is BoardPart first)
+            ButtonRow("Inverter settings",()=>OpenInverterSettings(session.Selected is { } device && BoardSession.IsHybrid(device)?device.Id:first.Id));
         Heading("Switches");
         Note("Click a name to inspect it or open its AC remote. Positive battery watts mean charging. AC currents assume unity power factor.");
         meterRows.Clear();
@@ -312,7 +324,9 @@ sealed partial class BoardWindow
             Note("The blue data lead carries battery status. Use the BMS ports to link the next battery.");
         }
         if(BoardSession.IsHybrid(d)){
+            ButtonRow("Inverter settings",()=>OpenInverterSettings(d.Id));
             Bit("Battery breaker",0);Bit("Load breaker",1);Bit("PV disconnect",2);
+            if(InverterPolicy.For(d).Grid!=GridMode.Off)Bit("Grid input",3);
             Note("Click the four display buttons for live readings. Battery status requires a BMS link.");
         }
         if(PlugFit.Hinged(d.Spec)){

@@ -22,6 +22,8 @@ static class DayTestTests
         ClockChanges();
         Study();
         SupplyGaps();
+        PartialGaps();
+        GridImports();
     }
 
     static void Timers()
@@ -127,6 +129,7 @@ static class DayTestTests
         foreach(var result in new[]{a,other})
         {
             var samples=result.Points.Zip(result.Points.Skip(1));
+            Check(result.ImportedWh==0 && result.Points.All(pt=>pt.GridW==0),"off-grid day has no imports");
             Near(samples.Sum(t=>t.Second.DeliveredW*(t.Second.Second-t.First.Second)/3600),result.UsedWh,"integrated AC");
             Near(samples.Sum(t=>t.Second.BatteryW*(t.Second.Second-t.First.Second)/3600),
                 result.Points[^1].StoredWh-result.Points[0].StoredWh,"integrated battery",.01);
@@ -186,5 +189,65 @@ static class DayTestTests
         Check(dark.Dawn<0 && dark.Dusk<0 && dark.SolarWh==0,"polar night");
         Near(dark.Gaps[0].From,3600*.25/(1500/.93+70),"partial tick at exhaustion",.01);
         Near(dark.InterruptedSeconds,86400-dark.Gaps[0].From,"contiguous overnight shortage",.01);
+    }
+
+    static void PartialGaps()
+    {
+        var probe=new TestProbe(new(),100);
+        probe.BeginTick(100,20);
+        probe.Interrupted(2,new(SupplyFault.Depleted),.75);
+        probe.InterruptedRange(3,new(SupplyFault.Recovering),.8,.9);
+        probe.InterruptedRange(2,new(SupplyFault.Depleted),.1,.3);
+        probe.InterruptedRange(1,new(SupplyFault.Recovering),0,.2);
+        probe.EndTick();
+        probe.BeginTick(120,10);
+        probe.InterruptedRange(2,new(SupplyFault.Depleted),0,.5);
+        probe.BranchTrip(12,.6);
+        probe.EndTick();
+        Check(probe.Gaps.Select(g=>(g.From,g.To)).SequenceEqual([(0d,4d),(4d,6d),(15d,25d),(26d,30d)]),
+            "overlapping interruptions count once and matching gaps join across ticks");
+        Check(probe.Gaps[^1].Why.Contains("#12"),"branch trip begins only after supply returns");
+        var why=probe.Gaps[0].Why;
+        Check(why.Contains("depleted") && why.Contains("restart"),"recovery gap explains the restart delay");
+
+        var p=Studio.ReadExample("Appliance practice");
+        p.Sun=p.Sun with {Mode=Mode.Unlimited};
+        var b=Just(p.Equipment!,12);
+        b=b.Replace(b.Part(1) with {Policy=new(Restart:1)}) with {Energy=new(0,new(){[3]=0,[4]=0,[5]=0})};
+        var charging=Step(p,b,0);
+        var day=DayTest.Compare(p,b,new(),new()).A;
+        var gap=day.Gaps.Single();
+        Check(gap.From==0 && gap.To<300 && gap.Why.Contains("1%"),"AC returns at the selected restart level");
+        Near(gap.To,charging.CapacityWh*.01*3600/charging.BatteryW,"initial charge-only seconds",.01);
+        Near(day.Points[1].DeliveredW,1500*(300-gap.To)/300,"partially restored AC in first interval",.01);
+    }
+
+    static void GridImports()
+    {
+        var p=Studio.ReadExample("Appliance practice");
+        p.Sun=new Sky(Mode.Location,Latitude:89,Longitude:0,Offset:0,Local:new(2026,12,21,11,30,0));
+        var b=Timed(Just(p.Equipment!,12),12,new RunPeriod(721,725));
+        var policy=new InverterPolicy(Reserve:0,Restart:10,Grid:GridMode.Simulated,Start:20,Stop:40,ChargeWatts:2000);
+        b=b.Replace(b.Part(1) with {Policy=policy}) with {
+            Energy=b.Energy! with {Seconds=1800,StoredWh=new(){[3]=768,[4]=768,[5]=768},ImportedWh=80000}};
+        var pair=DayTest.Compare(p,b,new(),new(TimerId:12,StartMinute:725));
+        var start=Step(p,b,60);
+        var end=Step(p,b with {Energy=start.State},240);
+        Near(pair.A.Points[1].GridW,(end.State.ImportedWh-b.Energy!.ImportedWh)*12,"grid mean through a timer stop");
+        Near(pair.A.Points[1].DeliveredW,1200,"four minutes of heater demand");
+        Near(pair.B.Points[1].DeliveredW,0,"heater starts at the next interval");
+        foreach(var day in new[]{pair.A,pair.B})
+        {
+            Check(day.ImportedWh>0 && day.Gaps.Length==0 && day.Verdict.Contains("grid"),"assisted service is named");
+            Near(day.UsedWh,100,"grid charging excluded from appliance use");
+            var samples=day.Points.Zip(day.Points.Skip(1));
+            Near(samples.Sum(t=>t.Second.GridW*(t.Second.Second-t.First.Second)/3600),day.ImportedWh,
+                "only this day's imported energy",.01);
+        }
+        var unwired=b.Replace(b.Part(1) with {Policy=policy with {Grid=GridMode.Wired}});
+        var blocked=DayTest.Compare(p,unwired,new(),new()).A;
+        Check(blocked.ImportedWh==0 && blocked.Notes.Any(n=>n.Contains("Grid input unavailable")),
+            "missing wiring is explained without counting previous imports");
+        Near(b.Energy.ImportedWh,80000,"trial does not alter the live grid meter");
     }
 }

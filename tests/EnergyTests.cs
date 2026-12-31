@@ -399,9 +399,14 @@ static class EnergyTests
         {
             var nearLimit=cooling.Replace(Device(8,"schneider-a9f74204")) with {
                 Energy=new EnergyState(0,[]){Rooms=new(){[11]=new(68.001,80,true)}}};
-            var blocked=Step(site,nearLimit,5);
+            var blocked=Step(site,nearLimit,1);
             Expect(blocked.LoadW==0 && blocked.DemandW>480 && blocked.State.Room(ac).TemperatureF>68.001 &&
                 !blocked.State.Room(ac).Running,"thermostat cutout cannot hide an overload");
+            var next=Step(site,nearLimit with {Energy=blocked.State},4);
+            var jump=Step(site,nearLimit,5);
+            Expect(Math.Abs(jump.State.UsedWh-next.State.UsedWh)<1e-8 && jump.LoadW<53 &&
+                jump.Notes.Any(n=>n.Contains("Overload")) && !jump.State.Room(ac).Running,
+                "five-second jump preserves the blocked compressor call and subsequent fan-only demand");
         }
         var active=Advance(cooling,173);
         double before=Temp(active);

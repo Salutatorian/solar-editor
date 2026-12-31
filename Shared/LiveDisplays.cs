@@ -19,7 +19,7 @@ partial class Scene
                 DeviceSize(s)*new Vector3(xp?0:-.012f,xp?.232f:large?.16f:.083f,.495f));
             float width=pack?.055f:box?.038f:s.WidthMm*.001f*(xp?.17f:.177f);
             float height=pack?.029f:box?.032f:s.HeightMm*.001f*(xp?.067f:large?.065f:.073f);
-            bool lit=d.On && (pack || m.Powered.Contains(d.Id));
+            bool lit=d.On && (pack || m.Powered.Contains(d.Id) || m.ChargingOnly.Contains(d.Id));
             Box(point,x,y,z,width,height,.00012f,!lit?new(.038f):box?new(.336f,.448f,.361f):new(.026f,.146f,.239f),11);
             if(!lit)continue;
             var label=new DeviceMesh(this,s,d.Center,d.Open,false,d.On);
@@ -52,7 +52,8 @@ partial class Scene
             }
             else{
                 Row($"PV {m.SolarByInverter.GetValueOrDefault(d.Id):0} W",.29f);
-                Row($"AC {watts:0} W",0);
+                float import=m.GridByInverter.GetValueOrDefault(d.Id);
+                Row(m.ChargingOnly.Contains(d.Id)?"AC PAUSED":import>0?$"GRID {import:0} W":$"AC {watts:0} W",0);
                 Row("BAT "+soc,-.29f);
             }
         }

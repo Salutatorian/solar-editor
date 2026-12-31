@@ -48,16 +48,7 @@ partial class Studio
         back.IsEnabled = skyReturn != null;
         Row(look, back);
 
-        void LocalTime()
-        {
-            if (sky.Mode == Mode.Weather && sky.WeatherTime is DateTime stamp)
-            {
-                // Preserve the snapshot instant when the manual offset differs from the weather service.
-                var utc = stamp.AddHours(-(sky.WeatherOffset ?? sky.Offset));
-                ApplySky(sky.AtUtc(utc));
-            }
-            else ApplySky(sky.AtLocal(sky.Time));
-        }
+        void LocalTime()=>ApplySky(sky.LocationDay());
 
         Add(Choice(["Custom sun", "Location · clear sky", "Current weather", "Unlimited sun"],
             (int)sky.Mode, index =>

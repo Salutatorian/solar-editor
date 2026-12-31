@@ -75,26 +75,40 @@ static partial class EnergySimulation
             foreach(var id in d.Route)if(links.TryGetValue(id,out var via))return via;
             return default;
         }
-        public void Check(Island island,Dictionary<int,double> stored,double potential)
+        readonly List<(HouseTrip Key,Load[] Loads)> pending=[];
+
+        // Evaluate protection before upstream limits. New trips are tentative
+        // until the inverter can energize the surviving branches. An existing
+        // trip stays isolated through an outage and still needs manual reset.
+        public void Stage(Island island,bool available)
         {
             if(links.Count==0)return;
             if(!groups.TryGetValue(island,out var branches))
                 groups[island]=branches=island.Loads.GroupBy(Link).Where(g=>g.Key!=default)
                     .Select(g=>(g.Key,g.ToArray())).ToArray();
-            bool supplied=island.Packs.Count>0 && (potential*Tracking>island.Limits.Idle || island.Packs.Any(p=>stored[p.Id]>1e-6));
             foreach(var (key,loads) in branches)
             {
                 if(!Active.Contains(key))
                 {
-                    if(!supplied || !circuits.TryGetValue(key,out var circuit))continue;
+                    if(!available || !circuits.TryGetValue(key,out var circuit))continue;
                     double watts=0;
                     foreach(var d in loads)watts+=d.Watts;
                     if(watts<=circuit.Amps*circuit.Volts)continue;
-                    Active.Add(key);
-                    Describe(key);
+                    pending.Add((key,loads));
                 }
                 foreach(var d in loads)d.Isolated=true;
             }
+        }
+        public bool RolledBack(bool supplied)
+        {
+            if(pending.Count==0)return false;
+            foreach(var (key,loads) in pending)
+            {
+                if(supplied){Active.Add(key);Describe(key);}
+                else foreach(var d in loads)d.Isolated=false;
+            }
+            pending.Clear();
+            return !supplied;
         }
     }
 }

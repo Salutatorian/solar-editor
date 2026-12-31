@@ -42,7 +42,15 @@ Open **Overnight practice** from the examples and choose **Power simulation → 
 - [Build a house panel](HOUSE-PANEL.md). Name circuits, add breakers and link separate wall outlets in **Equipment → House & RV**.
 - [Trace power](TRACE-POWER.md). In **House panel practice**, turn on the kettle with the heater running, then click the heater to find the tripped circuit.
 
-The previous 15 examples still work. Projects with schedules, a configurable panel or separate wall plates require Solar Editor 0.11.0 or later.
+## What happens when the batteries run out?
+
+Open **Grid backup practice** and choose **Power simulation → Inverter settings**. Click **Simulate outage**. The grid meter drops to zero and the appliances pause. In the morning sun the bank keeps charging. Speed up the clock to see AC return at **20%**, or click **Restore supply** to bring the grid back sooner.
+
+![Grid backup practice with the inverter's reserve, AC restart, grid charging and outage controls](docs/images/inverter-settings.png)
+
+Grid charging starts **off** in existing designs. To try it without changing a layout, choose **Simulated grid** on an inverter with no grid leads. [How battery recovery and grid charging work](POWER.md#battery-recovery)
+
+All 17 earlier examples still open. The new example, saved inverter settings and active recovery cycles require Solar Editor 0.12.0 or later. [Project compatibility](EQUIPMENT.md#saving-and-limits)
 
 ## Equipment board
 

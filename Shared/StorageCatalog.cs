@@ -12,7 +12,8 @@ static class StorageCatalog
     public static IEnumerable<DeviceSpec> All=>Batteries().Concat(Breakers()).Append(PortableBox());
 
     // Numbering distinguishes physical sockets on the same polarity bank.
-    // No connection is inferred from a shared role. No BMS or data jacks.
+    // No connection is inferred from a shared role. EG4 48 V pack data
+    // jacks are a logical BMS chain, not a CAN / RS485 pinout.
     static string[] Banks(int count,bool positiveFirst=false)
     {
         var ports=new string[2*count];
@@ -25,21 +26,23 @@ static class StorageCatalog
         return ports;
     }
 
+    static string[] LinkedBank(int count,bool positiveFirst=false)=>[..Banks(count,positiveFirst),"BMS IN","BMS OUT"];
+
     static IEnumerable<DeviceSpec> Batteries()
     {
         const DeviceKind battery=DeviceKind.Battery;
         const string rackNotes="Two M8 terminals per polarity. Includes front ears. The chassis is 442 mm wide. See the dimension drawing.";
         const string lifePower=Eg4+"categories/batteries/lifepower4-48v-v2/";
         yield return new("eg4-ll-48",battery,"EG4","LL 48V 100Ah · LCD rack",
-            482,155,442,"eg4ll",[..Banks(2,true),"BMS IN","BMS OUT"],"51.2 V · 100 Ah · 5.12 kWh · LiFePO₄",
+            482,155,442,"eg4ll",LinkedBank(2,true),"51.2 V · 100 Ah · 5.12 kWh · LiFePO₄",
             Eg4Docs+"2024/04/EG4-LL-48V-V2-Spec-Sheet-1.pdf#page=3",
             "LL family. V2 dimensions with a photo-based front. Exact revision and stud positions are unconfirmed. The screen is illustrative.",
             Estimated:true,Photo:Eg4+"categories/batteries/eg4-ll-48v-100ah-lithium-iron-phosphate-battery/");
         yield return new("eg4-lp4-48-v2",battery,"EG4","LifePower4 48V V2 · SR-48-100-LP4-IN-02",
-            483,154,470,"rack",Banks(2,true),"51.2 V · 100 Ah · 5.12 kWh · LiFePO₄",
+            483,154,470,"rack",LinkedBank(2,true),"51.2 V · 100 Ah · 5.12 kWh · LiFePO₄",
             Eg4Docs+"2024/06/EG4-LifePower4-Spec-Sheet.pdf",rackNotes,Photo:lifePower);
         yield return new("eg4-lp4-48-v2-auto",battery,"EG4","LifePower4 48V V2 Auto ID · SR-48-100-LP4-IN-03",
-            483,154,470,"rack",Banks(2,true),"51.2 V · 100 Ah · 5.12 kWh · LiFePO₄",
+            483,154,470,"rack",LinkedBank(2,true),"51.2 V · 100 Ah · 5.12 kWh · LiFePO₄",
             Eg4Docs+"2025/12/EG4-LifePower4-48V-V2-Auto-ID-BMS-Protocol-SR-48-100-LP4-IN-03-Spec-Sheet.pdf",
             rackNotes,Photo:lifePower);
         yield return new("eg4-lp4-24-v2",battery,"EG4","LifePower4 24V V2 · SR-24-200-LP4-IN-02",
@@ -48,22 +51,22 @@ static class StorageCatalog
             Photo:Eg4+"categories/batteries/eg4-lifepower4-24v-v2/");
 
         yield return new("eg4-wall-100-in",battery,"EG4","WallMount Indoor 100Ah · WM-48-100-IN",
-            453,590,193,"wall",Banks(2),"51.2 V · 100 Ah · 5.12 kWh",
+            453,590,193,"wall",LinkedBank(2),"51.2 V · 100 Ah · 5.12 kWh",
             Eg4Docs+"2024/12/100Ah-Indoor-WallMount-User-Manual.pdf",
             "Two Degson connectors per polarity. Manual depth differs from product page. Verify the enclosure revision.",
             Estimated:true,Photo:Eg4+"categories/batteries/eg4-wallmount-indoor-100ah-lithium-battery/");
         yield return new("eg4-wall-280-aw",battery,"EG4","WallMount All Weather 280Ah · WM-48-280-1-AW",
-            566,880,232,"wall",Banks(4),"51.2 V · 280 Ah · 14.3 kWh",
+            566,880,232,"wall",LinkedBank(4),"51.2 V · 280 Ah · 14.3 kWh",
             Eg4Docs+"2025/09/EG4-WallMount-All-Weather-Battery-User-Manual.pdf#page=12",
             "Four terminals per polarity. Product page lists 880 mm high, WPOWER-16/280-AW manual lists 916 mm. Check revision.",Estimated:true,
             Photo:Eg4+"categories/batteries/eg4-wallmount-all-weather-battery/");
         yield return new("eg4-wall-314-aw",battery,"EG4","WallMount All Weather 314Ah · WM48314AW",
-            550,880,235,"wall",Banks(5),"51.2 V · 314 Ah · 16 kWh",
+            550,880,235,"wall",LinkedBank(5),"51.2 V · 314 Ah · 16 kWh",
             Eg4Docs+"2025/04/EG4-Outdoor-314Ah-WallMount-Battery-User-Manual.pdf#page=17",
             "Five connection points per polarity, including the stud. No external conduit box included.",
             Photo:Eg4+"categories/batteries/eg4-wallmount-314ah-all-weather-battery/");
         yield return new("eg4-wall-314-in",battery,"EG4","WallMount Indoor 314Ah",
-            460,865,245,"wall",Banks(5),"51.2 V · 314 Ah · 16 kWh",
+            460,865,245,"wall",LinkedBank(5),"51.2 V · 314 Ah · 16 kWh",
             Eg4Docs+"2025/10/EG4-WallMount-314Ah-Indoor-Battery-Quick-Start-Guide.pdf#page=16",
             "Four quick connectors and a stud per polarity. See the product overview.",
             Photo:Eg4+"categories/batteries/eg4-wallmount-314ah-indoor-battery/");

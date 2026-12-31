@@ -25,8 +25,8 @@ static partial class EnergySimulation
         using var changes=ApplianceSchedule.Boundaries(site.Sun,timed,start,seconds).GetEnumerator();
         if(!changes.MoveNext())return Measure(0,seconds);
 
-        double at=0,solar=0,bank=0,ac=0,requested=0;
-        Dictionary<int,float> devices=[],inverters=[];
+        double at=0,solar=0,bank=0,ac=0,requested=0,grid=0;
+        Dictionary<int,float> devices=[],inverters=[],imports=[];
         HashSet<string> notes=[];
         EnergyReading m;
         bool more=true;
@@ -37,6 +37,8 @@ static partial class EnergySimulation
             m=Measure(at,dt);
             var ratio=(float)(dt/seconds);
             solar+=m.SolarW*ratio;bank+=m.BatteryW*ratio;ac+=m.LoadW*ratio;requested+=m.DemandW*ratio;
+            grid+=m.GridW*ratio;
+            foreach(var (id,w) in m.GridByInverter)imports[id]=imports.GetValueOrDefault(id)+w*ratio;
             notes.UnionWith(m.Notes);
             foreach(var (id,w) in m.DeviceW)devices[id]=devices.GetValueOrDefault(id)+w*ratio;
             foreach(var (id,w) in m.SolarByInverter)inverters[id]=inverters.GetValueOrDefault(id)+w*ratio;
@@ -48,6 +50,6 @@ static partial class EnergySimulation
             more=changes.MoveNext();
         }while(true);
         return m with {SolarW=(float)solar,BatteryW=(float)bank,LoadW=(float)ac,DemandW=(float)requested,
-            Notes=notes.ToArray(),DeviceW=devices,SolarByInverter=inverters};
+            GridW=(float)grid,GridByInverter=imports,Notes=notes.ToArray(),DeviceW=devices,SolarByInverter=inverters};
     }
 }

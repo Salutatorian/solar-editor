@@ -48,7 +48,7 @@ sealed partial class BoardSession
             {
                 yield return Key(0,"Battery breaker",-.133f,-.255f,.295f,.022f);
                 yield return Key(1,"Load breaker",.086f,-.29f,.33f,.016f);
-                yield return Key(3,"Grid switch · no grid supply",.166f,-.29f,.33f,.016f);
+                yield return Key(3,"Grid input switch",.166f,-.29f,.33f,.016f);
                 yield return Key(4,"Generator switch · no generator supply",.246f,-.29f,.33f,.016f);
             }
             else

@@ -84,6 +84,9 @@ sealed class AirRoom
 
     public void Advance(double seconds)
     {
+        // A transfer between battery and grid can split a continuously
+        // powered tick into fractions whose sum rounds just below one.
+        if(Supply>=1-1e-12)Supply=1;
         double temp=State.TemperatureF;
         bool running=false;
         if(Supply>=1 && output!=0)

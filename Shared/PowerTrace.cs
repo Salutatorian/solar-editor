@@ -7,7 +7,7 @@ enum TraceFault
     Off, Timer, Unplugged, WrongOutlet, Loop, Unassigned, OutletOff, MainOff, BranchOff, Tripped,
     MissingAc, WrongSupply, BreakerOff, InverterOff, Unsupported, LoadBreaker, BatteryBreaker,
     MissingDc, BatteryOff, IncompatibleBank, SharedBank, Overload, BranchOverload, BatteryLimit,
-    Depleted, NoSupply
+    Depleted, NoSupply, Recovering, GridLimit
 }
 record TraceStop(TraceFault Cause,int Device,string Reason,string Action,Jack? Terminal=null,int? Switch=null,int LooseWire=-1);
 record TraceHop(int Device,string Label,string? Socket=null);
@@ -251,12 +251,31 @@ static partial class EnergySimulation
             }
             if(failure.Fault==SupplyFault.Overload)
                 stop??=new(TraceFault.Overload,inv.Id,"Inverter overloaded","Turn off another load on this inverter or stagger its timer.");
-            if(failure.Fault==SupplyFault.Depleted)
-                stop??=new(TraceFault.Depleted,packs.FirstOrDefault(inv.Id),"Battery bank empty",
-                    "Run with more simulated sunlight or restart Power with a higher charge.");
+            if(failure.Fault is SupplyFault.Depleted or SupplyFault.Recovering)
+            {
+                bool waiting=failure.Fault==SupplyFault.Depleted;
+                string why=meter.GridBlocked.TryGetValue(inv.Id,out var reason)?" "+reason:"";
+                bool noPv=waiting && meter.MissingSolar.Contains(inv.Id);
+                stop??=new(waiting?TraceFault.Depleted:TraceFault.Recovering,packs.FirstOrDefault(inv.Id),
+                    noPv?"No active PV pair":waiting?"Waiting for solar":"Solar recharging the bank",
+                    (noPv?"Check the PV switch, string pair and tracker voltage. ":"")+
+                    $"AC restarts at {InverterPolicy.For(inv).Restart}% charge. Check Inverter settings for grid support."+why);
+            }
+            if(failure.Fault==SupplyFault.GridLimit)
+                stop??=new(TraceFault.GridLimit,inv.Id,"Grid input limit","Reduce the simulated AC load on this inverter.");
             if(failure.Fault==SupplyFault.BatteryLimit)
                 stop??=new(TraceFault.BatteryLimit,inv.Id,"Battery power limit","Reduce simulated demand or run when more solar power is available.");
             Bank(inv,packs);
+            if(meter.GridByInverter.GetValueOrDefault(inv.Id)>0 && inv.Policy?.Grid==GridMode.Wired &&
+                FindGrid(circuit,inv.Id) is {Connected:true} grid)
+            {
+                foreach(var pin in grid.Path)
+                {
+                    Include(pin);
+                    if(pin.Device!=inv.Id)Hop(Part(pin.Device));
+                }
+                Hop(Part(grid.Source),"Utility grid");
+            }
             // Only include solar pairs contributing to this inverter right now.
             if(meter.SolarByInverter.GetValueOrDefault(inv.Id)<=0)return;
             foreach(var pv in inv.Spec.Ports.Where(s=>s.StartsWith("PV") && s.EndsWith('+')))

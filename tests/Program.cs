@@ -1412,7 +1412,8 @@ Section("Equipment catalog, covers and terminals",()=>{
             Check(scene.Vertices.Count>0 && scene.Indices.All(i=>i>=0 && i<scene.Vertices.Count),"equipment mesh "+d.Id);
         }
     }
-    Check(EquipmentCatalog.Find("eg4-lp4-48-v2").Ports.Length==4,"dual battery contacts");
+    Check(EquipmentCatalog.Find("eg4-lp4-48-v2").Ports.SequenceEqual(["BAT+","BAT2+","BAT-","BAT2-","BMS IN","BMS OUT"]),
+        "dual battery contacts and logical data link");
     Check(EquipmentCatalog.Find("inv-eg4-6000xp").Ports.Contains("PV2-"),"two independent PV inputs");
 });
 Section("Equipment hover identification",()=>{
@@ -1642,6 +1643,8 @@ Section("Wireway access, terminals, routing and bends",()=>{
     }
 });
 Section("Power simulation",EnergyTests.Run);
+Section("Grid source and interrupted AC input paths",GridPathTests.Run);
+Section("Battery recovery, AC transfer and energy balance",InverterRecoveryTests.Run);
 Section("Power controls and data links",PowerInteractionTests.Run);
 Section("Configurable house panel and branch protection",HousePanelTests.Run);
 Section("Trace power and interrupted paths",PowerTraceTests.Run);

@@ -44,12 +44,15 @@ partial class Scene
         switch(s.Kind)
         {
             case DeviceKind.Battery:
-                if(s.Id.StartsWith("eg4-wall-",StringComparison.Ordinal))return new(Row(-.442f,.442f),.496f,.145f);
+                if(s.Id.StartsWith("eg4-wall-",StringComparison.Ordinal))
+                    return port.StartsWith("BMS")?new(port=="BMS IN"?-.044f:.044f,.489f,-.184f):
+                        new(Group(Battery,-.442f,.442f),.496f,.145f);
                 if(s.Style=="rack"){
                     if(s.Id.StartsWith("pylontech-",StringComparison.Ordinal))
                         return new(Row(.113f,.396f),.134f,.456f);
+                    if(port.StartsWith("BMS"))return new(port=="BMS IN"?-.17f:.038f,-.225f,.419f);
                     bool positive=port.EndsWith('+');
-                    var x=Group(p=>p.EndsWith('+')==positive,positive?-.377f:.235f,positive?-.235f:.377f);
+                    var x=Group(p=>Battery(p) && p.EndsWith('+')==positive,positive?-.377f:.235f,positive?-.235f:.377f);
                     return new(x,.184f,.457f);
                 }
                 if(s.Style is "upright" or "post")return new(Row(-.68f,.68f),.494f,.245f);
@@ -623,6 +626,12 @@ partial class Scene
                 Shell(0,-.053f,.347f,.996f,.88f,.226f,White,.051f);
                 Meter(0,.253f,.475f,.26f,.102f,true);
                 Part(0,.421f,0,.928f,.061f,.883f,.252f);
+                foreach(float x in new[]{-.044f,.044f})
+                {
+                    Part(x,.465f,-.184f,.053f,.028f,.092f,.543f);
+                    Part(x,.481f,-.184f,.036f,.008f,.064f,.046f);
+                    for(int j=0;j<5;j++)Part(x+(j-2)*.0053f,.486f,-.2f,.0026f,.002f,.017f,.832f);
+                }
                 if(!open)Part(0,.469f,.114f,.914f,.059f,.582f,.147f);
                 return;
             }
@@ -768,7 +777,7 @@ partial class Scene
             Vector3 local=positions[i],tip=center+size*local;
             float x=local.X,y=local.Y,z=local.Z;
             string name=spec.Ports[i];
-            if(name=="BMS")return;
+            if(name.StartsWith("BMS"))return;
             if(spec.Style=="portable-box" && name.StartsWith("OUTLET",StringComparison.Ordinal))
             {
                 // Raised NEMA face, vertical slots, T slot, earth recess and hinged cap.

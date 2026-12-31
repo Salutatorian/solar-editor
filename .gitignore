@@ -19,6 +19,7 @@ obj/
 !Examples/House practice.solar
 !Examples/House panel practice.solar
 !Examples/Overnight practice.solar
+!Examples/Grid backup practice.solar
 !Examples/Appliance practice.solar
 dist/
 .DS_Store

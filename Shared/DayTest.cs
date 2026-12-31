@@ -31,7 +31,10 @@ sealed record TrialChange(int BatteryId=0,int Batteries=0,int FeedId=0,int Panel
 }
 
 record TrialBank(int Pack,int Inverter,int Count,float Kwh);
-record TrialString(int Feed,int Inverter,int Count,double Volts,float ExtraVolts,double Minimum,double Limit);
+record TrialString(int Feed,int Inverter,int Count,double Volts,float ExtraVolts,double Minimum,double Limit)
+{
+    public double Extended(int count)=>EnergySimulation.TrackerVoltage(Volts+count*(double)ExtraVolts);
+}
 record TrialOptions(TrialBank[] Banks,TrialString[] Strings);
 
 static partial class EnergySimulation
@@ -52,16 +55,17 @@ readonly record struct PowerGap(double From,double To,string Why)
     public double Seconds=>To-From;
 }
 
-// Observe the same substeps as the live meter. Count overlapping interruptions
-// once, and count only the unmet fraction when a pack runs dry mid-step.
-sealed class TestProbe(TrialChange change,double origin)
+// Observe the same substeps as the live meter. An inverter can lose AC or
+// restart partway through a tick, independently of the other inverters.
+sealed class TestProbe(TrialChange change,double origin,PowerBoard? board=null)
 {
     public readonly TrialChange Change=change;
     public readonly List<PowerGap> Gaps=[];
-    public Dictionary<int,Power> Light=[];
+    public Func<Sky,Dictionary<int,Power>>? Light;
     public bool Requested;
-    double start,dt,fraction;
-    string? reason,open;
+    readonly List<PowerGap> interruptions=[];
+    double start,dt;
+    string? open;
     public void CheckRoutes(BoardPart[] disconnected,bool anyLoad,bool elapsed)
     {
         if(elapsed && anyLoad)Requested=true;
@@ -69,48 +73,81 @@ sealed class TestProbe(TrialChange change,double origin)
     }
     public void BeginTick(double at,double duration)
     {
-        start=at-origin;dt=duration;reason=open;fraction=open==null?1:0;
+        start=at-origin;dt=duration;
+        interruptions.Clear();
+        if(open!=null)interruptions.Add(new(0,1,open));
     }
-    public void BranchTrip(int device)
+    public void BranchTrip(int device,double from=0)
     {
-        if(fraction<=0)return;
-        reason=$"House branch tripped at load #{device}.";fraction=0;
+        if(!FullTick)Record(from,1,$"House branch tripped at load #{device}.");
     }
-    public void Interrupted(int id,SupplyFailure failure,double served=0)
+    bool FullTick=>interruptions.Count>0 && interruptions[0] is {From:0,To:1};
+    public void Interrupted(int id,SupplyFailure failure,double served=0)=>InterruptedRange(id,failure,served,1);
+    public void InterruptedRange(int id,SupplyFailure failure,double from,double until)
     {
-        if(fraction<=served)return;
-        fraction=served;
-        reason=failure.Fault switch {
+        if(FullTick)return;
+        string reason=failure.Fault switch {
             SupplyFault.Overload=>$"Inverter #{id} exceeded its total or leg limit.",
             SupplyFault.BranchOverload=>$"AC breaker #{failure.Breaker} overloaded.",
             SupplyFault.BatteryLimit=>$"Battery power limit at inverter #{id}.",
+            SupplyFault.GridLimit=>$"Grid input at inverter #{id} cannot cover the load.",
             SupplyFault.NoBank=>$"No active battery on inverter #{id}.",
-            _=>$"Battery depleted at inverter #{id}."
+            SupplyFault.Recovering or SupplyFault.Depleted=>BatteryGap(id,failure.Fault==SupplyFault.Recovering),
+            _=>$"AC output unavailable at inverter #{id}."
         };
+        Record(from,until,reason);
+    }
+    string BatteryGap(int id,bool charging)
+    {
+        var policy=board?.Part(id).Policy??InverterPolicy.Default;
+        string state=policy.Reserve==0?"Battery depleted":$"Usable charge depleted ({policy.Reserve}% reserve)";
+        return charging?$"{state}. Inverter #{id} restarts at {policy.Restart}%.":$"{state} at inverter #{id}.";
+    }
+    void Record(double from,double until,string reason)
+    {
+        from=Math.Max(0,from);until=Math.Min(1,until);
+        if(dt<=0 || until<=from)return;
+        // Insert by start time, preserving the first report on a tie.
+        int i=interruptions.Count;
+        while(i>0 && interruptions[i-1].From>from)i--;
+        interruptions.Insert(i,new(from,until,reason));
     }
     public void EndTick()
     {
-        if(reason==null || fraction>=1 || dt<=0)return;
-        var gap=new PowerGap(start+dt*fraction,start+dt,reason);
-        if(Gaps.Count>0 && Math.Abs(Gaps[^1].To-gap.From)<1e-6 && Gaps[^1].Why==gap.Why)
-            Gaps[^1]=Gaps[^1] with {To=gap.To};
-        else Gaps.Add(gap);
+        if(dt<=0)return;
+        foreach(var gap in interruptions)
+        {
+            double from=start+dt*gap.From,to=start+dt*gap.To;
+            if(Gaps.Count>0)
+            {
+                var previous=Gaps[^1];
+                from=Math.Max(from,previous.To);
+                if(to<=from)continue;
+                if(from-previous.To<1e-6 && previous.Why==gap.Why)
+                {
+                    Gaps[^1]=previous with {To=to};
+                    continue;
+                }
+            }
+            Gaps.Add(new(from,to,gap.Why));
+        }
     }
 }
 
 record DayPoint(double Second,DateTime Clock,bool Dark,double StoredWh,double CapacityWh,
-    double SolarW,double DeliveredW,double RequestedW,double BatteryW,double? TemperatureF)
+    double SolarW,double DeliveredW,double RequestedW,double BatteryW,double GridW,double? TemperatureF)
 {
     public double Charge=>CapacityWh>0?StoredWh/CapacityWh:0;
 }
 
 sealed record DayResult(DayPoint[] Points,PowerGap[] Gaps,bool Requested,double SolarWh,
-    double UsedWh,double RequestedWh,int Dawn,int Dusk,int RoomId,string[] Notes,Sky Sky,double Origin)
+    double UsedWh,double RequestedWh,double ImportedWh,int Dawn,int Dusk,int RoomId,string[] Notes,Sky Sky,double Origin)
 {
     public double InterruptedSeconds=>Gaps.Sum(g=>g.Seconds);
     public DayPoint? Sunrise=>Dawn<0?null:Points[Dawn];
     public string Verdict=>!Requested?"No appliances requested power":Gaps.Length>0?
-        $"First gap at {At(Gaps[0].From):HH:mm}":"All scheduled demand met";
+        $"First gap at {At(Gaps[0].From):HH:mm}":ImportedWh>0?
+        "All demand met with grid assistance":"All scheduled demand met";
     // Convert elapsed seconds directly. Interpolating wall-clock labels across
     // a daylight saving boundary can move a gap by an entire hour.
     public DateTime At(double offset)=>ApplianceSchedule.ClockAt(Sky,Origin+offset);
@@ -133,7 +170,7 @@ static class DayTest
     const int Interval=300,Day=86400;
     public static Sky StartSky(Sky sun,double elapsed)
     {
-        if(sun.Mode==Mode.Location)return EnergySimulation.SkyAt(sun,elapsed);
+        if(sun.Moving)return EnergySimulation.SkyAt(sun,elapsed);
         var local=ApplianceSchedule.ClockAt(sun,elapsed);
         return sun.Mode==Mode.Weather?sun:sun with {Local=local};
     }
@@ -144,8 +181,8 @@ static class DayTest
         token.ThrowIfCancellationRequested();
         var sun=site.Sun;
         if(sun.Local==default)sun=sun with {Local=sun.Time};
-        // Geometry and site sunlight are identical on both sides. Cache one
-        // sample at a time even for very large sites.
+        // Geometry is identical. A timer boundary can split a chart interval
+        // at a different instant in each trial. Share only identical skies.
         var project=new Project {Sun=sun,Roofs=site.Roofs,Units=site.Units,Cables=site.Cables};
         var scene=Solar.Prepare(project,token);
         double origin=board.Energy?.Seconds??0;
@@ -160,17 +197,21 @@ static class DayTest
         bool Dark(double s)=>At(s).At().Sun.Y<=0;
         bool dark=Dark(0);
         var start=StartSky(sun,origin);
-        Dictionary<int,Power>? fixedLight=null;
+        Dictionary<Sky,Dictionary<int,Power>> samples=[];
+        Dictionary<int,Power> Light(Sky at)
+        {
+            if(!samples.TryGetValue(at,out var light))
+                samples[at]=light=scene.Estimate(at,token);
+            return light;
+        }
         double prev=0;
         void Sample(double t,bool night)
         {
             token.ThrowIfCancellationRequested();
-            double mid=(prev+t)*.5;
-            var light=fixedLight??scene.Estimate(At(mid),token);
-            if(sun.Mode!=Mode.Location)fixedLight=light;
+            if(sun.Moving)samples.Clear();
             var local=ApplianceSchedule.ClockAt(sun,origin+t);
-            left.Step(project,light,prev,t,night,local);
-            right.Step(project,light,prev,t,night,local);
+            left.Step(project,Light,prev,t,night,local);
+            right.Step(project,Light,prev,t,night,local);
             prev=t;
         }
         Sample(0,dark);
@@ -203,34 +244,40 @@ static class DayTest
         internal readonly List<DayPoint> Points=[];
         readonly TestProbe probe;
         readonly int room;
+        readonly double initialImport;
         readonly HashSet<string> notes=[];
         PowerBoard trial;
         double used,produced,demand;
         public Run(PowerBoard board,TrialChange change,TrialOptions options,int air)
         {
             trial=change.Prepare(board);
+            initialImport=board.Energy?.ImportedWh??0;
             room=change.AirId!=0?change.AirId:air;
-            probe=new(change,board.Energy?.Seconds??0);
+            probe=new(change,board.Energy?.Seconds??0,board);
             if(change.Batteries>0 && !options.Banks.Any(p=>p.Pack==change.BatteryId))
                 throw new ArgumentException("Select an active bank for the added batteries.");
             if(change.Panels>0 && !options.Strings.Any(p=>p.Feed==change.FeedId))
                 throw new ArgumentException("Select a wired PV string within the inverter window.");
         }
-        public void Step(Project site,Dictionary<int,Power> light,double from,double to,bool dark,DateTime local)
+        public void Step(Project site,Func<Sky,Dictionary<int,Power>> light,double from,double to,bool dark,DateTime local)
         {
             probe.Light=light;
             var m=EnergySimulation.Run(site,trial,to-from,probe);
             trial=trial with {Energy=m.State};
             double hours=(to-from)/3600;
             used+=m.LoadW*hours;produced+=m.SolarW*hours;demand+=m.DemandW*hours;
-            Points.Add(new(to,local,dark,m.StoredWh,m.CapacityWh,m.SolarW,m.LoadW,m.DemandW,m.BatteryW,
+            Points.Add(new(to,local,dark,m.StoredWh,m.CapacityWh,m.SolarW,m.LoadW,m.DemandW,m.BatteryW,m.GridW,
                 room==0?null:m.State.Room(trial.Part(room)).TemperatureF));
+            foreach(var (id,why) in m.GridBlocked)
+                notes.Add($"Grid input unavailable at inverter #{id}. {why}");
             foreach(var note in m.Notes)
                 if(note.Contains("Vmp outside") || note.Contains("No active solar") ||
                     note.Contains("needs a connected") || note.Contains("Switch on a supported") ||
-                    note.Contains("clipping") || note.Contains("no off-grid"))notes.Add(note);
+                    note.Contains("clipping") || note.Contains("no off-grid") || note.Contains("weather snapshot") ||
+                    note.Contains("shared tracker") || note.Contains("Total solar input limited"))notes.Add(note);
         }
         public DayResult Finish(int dawn,int dusk,Sky sky,double origin)=>new(Points.ToArray(),probe.Gaps.ToArray(),
-            probe.Requested,produced,used,demand,dawn,dusk,room,notes.ToArray(),sky,origin);
+            probe.Requested,produced,used,demand,trial.Energy!.ImportedWh-initialImport,
+            dawn,dusk,room,notes.ToArray(),sky,origin);
     }
 }

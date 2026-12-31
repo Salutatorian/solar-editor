@@ -49,7 +49,7 @@ sealed record ApplianceSchedule(RunPeriod[] Periods)
 
     // A fixed light still has a clock. Weather starts at the snapshot time.
     // A location follows the same UTC timeline (and repeated/skipped hours) as the sun.
-    public static DateTime ClockAt(Sky sky,double seconds)=>sky.Mode==Mode.Location
+    public static DateTime ClockAt(Sky sky,double seconds)=>sky.Moving
         ? EnergySimulation.SkyAt(sky,seconds).Time
         : (sky.Mode==Mode.Weather ? sky.WeatherTime??sky.Time : sky.Time).AddSeconds(seconds);
 

@@ -78,7 +78,8 @@ sealed partial class BoardWindow:Window
         foreach(var kind in Enum.GetValues<DeviceKind>())
             Top(CategoryName(kind),()=>{serviceOnly=false;powerPage=false;library=kind;search="";boardPage=false;Refresh(false);});
         Top("Wireways",()=>{
-            powerPage=false;session.Select(0);library=null;boardPage=false;refreshAir=null;refreshHouse=null;pane.Children.Clear();
+            powerPage=false;session.Select(0);library=null;boardPage=false;refreshAir=null;refreshHouse=null;
+            editingInverter=0;refreshInverter=null;pane.Children.Clear();
 #if WINDOWS
             scroll.ScrollToTop();
 #else
@@ -146,13 +147,14 @@ sealed partial class BoardWindow:Window
     }
     void Inspect()
     {
-        powerPage=false;library=null;boardPage=false;Refresh();
+        editingInverter=0;powerPage=false;library=null;boardPage=false;Refresh();
     }
     void History(bool redo){PauseTime();session.History(redo);if(powerPage)Refresh();else Inspect();}
     void Refresh(bool geometry=true)
     {
         if(geometry)cached=null;
-        meterRows.Clear();devicePower=null;refreshAir=null;refreshHouse=null;
+        meterRows.Clear();devicePower=null;refreshAir=null;refreshHouse=null;refreshInverter=null;
+        if(boardPage || powerPage || library.HasValue || session.Selection!=editingInverter)editingInverter=0;
         example.IsEnabled=Board.Parts.Length==0;
         pane.Children.Clear();
 #if WINDOWS
@@ -166,6 +168,7 @@ sealed partial class BoardWindow:Window
         if(powerPage)PowerPane();
         else if(boardPage)BoardSettings();
         else if(library.HasValue)Library(library.Value);
+        else if(editingInverter!=0 && session.Selected is BoardPart editing)InverterSettings(editing);
         else if(session.Selected is BoardPart d)DevicePane(d);
         else CablePane();
         Say();

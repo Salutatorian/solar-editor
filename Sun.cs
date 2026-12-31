@@ -8,6 +8,11 @@ record Sky(Mode Mode=Mode.Custom, float Azimuth=218, float Elevation=48, float D
     float Offset=3, DateTime Local=default, DateTime? WeatherTime=null, float LiveDirect=0, float LiveDiffuse=0,
     float LiveTemperature=0, float LiveGlobal=0, string Zone="", float? WeatherOffset=null)
 {
+    // An unfetched weather observation has no irradiance to freeze. Both
+    // the live clock and comparisons follow local clear sky in that case.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Moving=>Mode==Mode.Location || Mode==Mode.Weather && WeatherTime==null;
+
     [System.Text.Json.Serialization.JsonIgnore]
     public DateTime Time => Local==default
         ? DateTime.SpecifyKind(DateTime.UtcNow.AddHours(Offset).Date.AddHours(12), DateTimeKind.Unspecified)
@@ -43,6 +48,10 @@ record Sky(Mode Mode=Mode.Custom, float Azimuth=218, float Elevation=48, float D
         var wall = utc.AddHours(offset);
         return AtLocal(wall.Date.AddHours(wall.Hour).AddMinutes(wall.Minute), offset);
     }
+    // Both the Sun tool and the day study preserve the instant if the
+    // weather service and the selected location use different offsets.
+    public Sky LocationDay()=>Mode==Mode.Weather && WeatherTime is DateTime stamp?
+        AtUtc(stamp.AddHours(-(WeatherOffset??Offset))):AtLocal(Time);
     public Light At()
     {
         if(Mode==Mode.Unlimited) return new((Bearing(Azimuth)*.46f+Up).Normalized(),1000,0,25,1000,true);

@@ -12,6 +12,8 @@ using Avalonia.Controls.Shapes;
 using static SolarEditor.StudyUi;
 namespace SolarEditor;
 
+enum DayMetric { Charge,Delivered,Requested,Solar,Stored,Grid,Room }
+
 // Two linked series, one time cursor. Draw the background and curves only
 // when the dimensions, test or metric change. Scrubbing moves three objects.
 sealed class DayPlot : Canvas
@@ -19,12 +21,15 @@ sealed class DayPlot : Canvas
     readonly Rectangle cursor=new(){Fill=UiTheme.Ink,Width=1,IsHitTestVisible=false};
     readonly Ellipse aDot=new(),bDot=new();
     DayComparison? data;
-    int page,at;
+    DayMetric page;
+    int at;
     double low,high,top,bottom,left,right;
     public Action<double>? Seek;
     readonly SolidColorBrush aColor=Sea,bColor=Gold;
-    static double Value(DayPoint p,int index)=>index switch {
-        1=>p.DeliveredW*.001,2=>p.RequestedW*.001,3=>p.SolarW*.001,4=>p.StoredWh*.001,5=>p.TemperatureF??0,_=>p.Charge*100
+    static double Value(DayPoint p,DayMetric metric)=>metric switch {
+        DayMetric.Delivered=>p.DeliveredW*.001,DayMetric.Requested=>p.RequestedW*.001,
+        DayMetric.Solar=>p.SolarW*.001,DayMetric.Stored=>p.StoredWh*.001,
+        DayMetric.Grid=>p.GridW*.001,DayMetric.Room=>p.TemperatureF??0,_=>p.Charge*100
     };
     public DayPlot()
     {
@@ -51,7 +56,7 @@ sealed class DayPlot : Canvas
         Cursor=new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Cross);
 #endif
     }
-    public void Chart(DayComparison day,int metric)
+    public void Chart(DayComparison day,DayMetric metric)
     {
         data=day;page=metric;
         at=Math.Min(at,day.A.Points.Length-1);
@@ -84,12 +89,12 @@ sealed class DayPlot : Canvas
         var points=data.A.Points;
         var values=points.Concat(data.B.Points).Select(p=>Value(p,page));
         low=0;high=100;
-        if(page==5)
+        if(page==DayMetric.Room)
         {
             low=Math.Floor(values.Min())-1;
             high=low+4*Math.Max(1,Math.Ceiling((values.Max()+.5-low)/4));
         }
-        else if(page!=0)
+        else if(page!=DayMetric.Charge)
         {
             var max=values.Max();
             double step=max switch{<=.4=>.1,<=1=>.25,<=2=>.5,<=4=>1,<=8=>2,<=16=>4,_=>Math.Ceiling(max/4)};
@@ -107,7 +112,8 @@ sealed class DayPlot : Canvas
         for(int i=0;i<=4;i++)
         {
             double value=low+(high-low)*i/4,y=Y(value);
-            string label=page switch{0=>$"{value:0}%",4=>$"{value:0.##} kWh",5=>$"{value:0.#}°F",_=>$"{value:0.##} kW"};
+            string label=page switch{DayMetric.Charge=>$"{value:0}%",DayMetric.Stored=>$"{value:0.##} kWh",
+                DayMetric.Room=>$"{value:0.#}°F",_=>$"{value:0.##} kW"};
             Text(label,0,y-7,left-10,TextAlignment.Right);Rect(left,y,right-left,1,UiTheme.Rule);
         }
         int stepH=width>=790?3:4;
@@ -126,7 +132,15 @@ sealed class DayPlot : Canvas
 #else
             if(dashed)path.StrokeDashArray=new Avalonia.Collections.AvaloniaList<double>{3,2};
 #endif
-            foreach(var p in r.Points)path.Points.Add(new Point(X(p.Second),Y(Value(p,page))));
+            for(int i=0;i<r.Points.Length;i++)
+            {
+                var p=r.Points[i];
+                double y=Y(Value(p,page));
+                // A grid import is the mean for the preceding interval. Keep
+                // its full width even for a short charge between two zeros.
+                if(page==DayMetric.Grid && i>0)path.Points.Add(new Point(X(r.Points[i-1].Second),y));
+                path.Points.Add(new Point(X(p.Second),y));
+            }
             Children.Add(path);
             Text(name,14,ordinate-4,left-24,TextAlignment.Right,pen);
             Rect(left,ordinate,right-left,6,UiTheme.Rule);
@@ -138,9 +152,9 @@ sealed class DayPlot : Canvas
                 if(start<0 || X(gap.From)>end+1)
                 {
                     if(start>=0)Rect(start,ordinate,Math.Max(1,end-start),6,alert);
-                    start=X(gap.From);
+                    start=Math.Clamp(X(gap.From),left,right-1);
                 }
-                end=X(gap.To);
+                end=Math.Min(right,X(gap.To));
             }
             if(start>=0)Rect(start,ordinate,Math.Max(1,end-start),6,alert);
         }

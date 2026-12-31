@@ -151,6 +151,7 @@ partial record PowerBoard(BoardMount Mount,BoardPart[] Parts,BoardWire[] Wires)
             d.PanelId==id?d with {PanelId=0,CircuitSlot=0}:d).ToArray(),
         Energy=Energy==null?null:Energy with {
             HouseTrips=HousePanel.ClearTrips(Energy,id),
+            Cycles=Energy.WithoutCycle(id),
             StoredWh=Energy.StoredWh.Where(v=>v.Key!=id).ToDictionary(),
             Rooms=Energy.Rooms?.Where(v=>v.Key!=id).ToDictionary()},
         Wires=Wires.Where(w=>w.From.Device!=id && w.To?.Device!=id).Select(w=>Math.Abs(w.Way)==id?w with {Way=0,BeforeWay=-1}:w).ToArray()};
@@ -168,11 +169,18 @@ partial record PowerBoard(BoardMount Mount,BoardPart[] Parts,BoardWire[] Wires)
             if(part.Spec.Style=="dhm1b" && (part.OffMask>1 || part.OffMask==1 && part.On))return "Reset the tripped breaker before switching on.";
             if(part.OffMask is <0 or >31 || part.Rack==0 && part.Slot!=0)return "Invalid device settings.";
             if(part.Climate is { } remote && !remote.Valid(part))return "Invalid air conditioner settings.";
+            if(part.Policy?.Issue(part) is string problem)return problem;
             if(part.Schedule is { } timer && (!ApplianceSchedule.Supports(part) || !timer.Valid()))
                 return "Check the appliance schedule for invalid or overlapping times.";
             if(part.StringStart!=0 && (part.Model!="string" || !feeds.Add(part.StringStart)))return "That string already has a remote pair.";
         }
         if(HousePanel.Issue(this) is string panelIssue)return panelIssue;
+        if(Energy!=null && (!double.IsFinite(Energy.ImportedWh) || Energy.ImportedWh<0 ||
+           Energy.Cycles?.Any(pair=>!ids.Contains(pair.Key) || !BoardSession.IsHybrid(Part(pair.Key)) ||
+              pair.Value.Members?.Any(i=>!ids.Contains(i) || Part(i).Spec.Kind!=DeviceKind.Battery)==true ||
+              pair.Value.Refilling?.Any(i=>pair.Value.Members?.Contains(i)!=true)==true ||
+              pair.Value.GridCall && InverterPolicy.For(Part(pair.Key)).Grid==GridMode.Off)==true))
+            return "Invalid saved inverter cycle or grid energy.";
         if(Energy!=null && (Energy.StoredWh==null || Energy.Seconds is <0 or >3155760000 ||
             Energy.StoredWh.Any(p=>p.Value is <0 or >1e8 || !ids.Contains(p.Key)) || Energy.ProducedWh<0 || Energy.UsedWh<0))
             return "Invalid saved energy totals.";
@@ -308,7 +316,8 @@ partial record PowerBoard(BoardMount Mount,BoardPart[] Parts,BoardWire[] Wires)
                 name.StartsWith("DC OUT") || d.Model=="string" || d.Spec.Kind==DeviceKind.Battery ? 1 : 0;
             int left=Circuit(p,a.Name),right=Circuit(q,b.Name);
             if(left*right==2)return "Battery and PV ports are separate circuits.";
-            if(p.Spec.Style=="eg4ll" && q.Spec.Style=="eg4ll")return null;
+            // Only matching profiles can share the simulated parallel studs.
+            if(p.Model==q.Model && p.Spec.Kind==DeviceKind.Battery && p.Spec.Ports.Contains("BMS IN"))return null;
             if(Side(p,a.Name)*Side(q,b.Name)>0)return "Choose opposite device roles, input and output.";
         }
         return null;
@@ -321,7 +330,22 @@ partial class Project
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public PowerBoard? Equipment {get;set;}
     // Version 2 readers silently ignore new JSON properties. Prevent them
     // from running a scheduled appliance 24/7 or losing branch state on save.
-    int RequiredVersion()=>Equipment==null?1:Equipment.Parts.Any(p=>
+    // Inverter policies and active recovery must survive a round trip. Earlier
+    // readers reject v4 rather than silently erasing those controls.
+    static bool NewPackLinks(PowerBoard board)
+    {
+        // A pre-v4 project can have the old DC pairs on these packs. Upgrade
+        // only once a new data jack or parallel jumper is actually in use.
+        var packs=board.Parts.Where(p=>p.Spec.Kind==DeviceKind.Battery &&
+            p.Spec.Style!="eg4ll" && p.Spec.Ports.Contains("BMS IN")).Select(p=>p.Id).ToHashSet();
+        bool UsesData(Jack j)=>packs.Contains(j.Device) && j.Name.StartsWith("BMS");
+        return packs.Count>0 && board.Wires.Any(w=>UsesData(w.From) || w.To is Jack to &&
+            (UsesData(to) || packs.Contains(to.Device) && packs.Contains(w.From.Device)));
+    }
+    int RequiredVersion()=>Equipment==null?1:
+        Equipment.Parts.Any(p=>p.Policy!=null) || Equipment.Energy is {ImportedWh:>0} or {Cycles.Count:>0} ||
+        NewPackLinks(Equipment)?4:
+        Equipment.Parts.Any(p=>
         p.Schedule!=null || HousePanel.IsPanel(p) || HousePanel.IsOutlet(p))?3:2;
     public void SetEquipment(PowerBoard? board)
     {

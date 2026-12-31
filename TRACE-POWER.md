@@ -20,6 +20,8 @@ The clock matters here. A paused reading previews a trip. Advancing time latches
 - **STOP** marks the first problem found when tracing from the selected load toward its supply. **Show stop** can also take you to a parked cable end. Once you resolve a problem, the trace updates and can reveal another stop.
 - **Supplied** means the simulator reports power available. An empty outlet or extension can be supplied at 0 W. Socket and branch readings appear alongside the total for their box or panel.
 
-The trace follows the selected inverter’s battery connections and any solar strings currently contributing power. Solar and batteries are separate inputs. A missing BMS data link affects the displayed telemetry while a connected pack can still supply energy. A timer can also hold an appliance off even when its outlet is live. The [power simulation guide](POWER.md) explains the inverter profiles and limits.
+The trace follows the selected inverter’s battery connections, contributing solar strings and the wired utility path during import. A simulated grid has no physical wires to highlight. A missing BMS data link can block percentage-based grid charging while a connected pack can still supply energy. A timer can hold an appliance off even when its outlet is live.
+
+At reserve, the trace distinguishes a missing solar path, insufficient sunlight and active solar recovery. It shows the charge needed before AC returns. A battery power limit, an inverter overload and a tripped house circuit have different messages. See [battery recovery](POWER.md#battery-recovery) for a worked example.
 
 Use **End trace** or **Esc** to clear a pinned trace. During a drag, **Esc** cancels the drag first. Tracing reads the current simulation without editing the project, changing switches or resetting trips. Board edits and the simulation clock continue to work normally. The trace is a simulation aid and cannot verify real equipment or installation safety.

@@ -4,6 +4,8 @@ The [storage catalog](Shared/StorageCatalog.cs) contains 30 battery configuratio
 
 To see the difference between two battery layouts, search for **LifePower4** and then **US5000**. Both have two terminals of each polarity. The EG4 terminals sit on opposite ends of the front panel. Pylontech groups both banks on the right. Labels such as **BAT+** and **BAT2+** let you select individual terminals on the same bank.
 
+In the [power simulation](POWER.md#battery-profiles), the EG4 LL, LifePower4 48 V V2 and WallMount 48 V profiles have logical **BMS IN** and **BMS OUT** ports. Matching packs can share the simulated parallel studs. Each active pack needs a reporting link for percentage-based grid charging. The blue links show the data path only. Connector placement, protocol compatibility, pack addressing and actual wiring are outside this model.
+
 ## Two-pole breaker
 
 The [DIHOOL DHM1B-2P table](https://www.dihool.net/detail_DHM1B-2P-Electric-Linear-Actuator/2504_457) lists the same frame dimensions for the seven variants from 160 A through 400 A. The practice board uses the photographed 250 A label. The handle opens both simulated poles together. Press the red test button to trip, then click the handle to reset to off. A second click turns it on. Geometry, terminal positions and assumed input direction are for simulation. The ampere label does not define an automatic protection curve.

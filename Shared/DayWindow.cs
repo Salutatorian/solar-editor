@@ -27,6 +27,9 @@ sealed class DayWindow:Window
     readonly StackPanel results=new();
     readonly DayPlot plot=new();
     readonly ComboBox metric=ListField(165);
+    readonly List<(DayMetric Kind,string Name)> metrics=[
+        (DayMetric.Charge,"Battery charge"),(DayMetric.Delivered,"AC delivered"),
+        (DayMetric.Requested,"AC requested"),(DayMetric.Solar,"Solar used"),(DayMetric.Stored,"Stored energy")];
     readonly Slider time=new(){Minimum=0,Maximum=86400,SmallChange=300,LargeChange=3600,VerticalAlignment=VerticalAlignment.Center};
     readonly Button dawn,lossA,lossB,shade;
     readonly Readings readingsA,readingsB;
@@ -40,7 +43,7 @@ sealed class DayWindow:Window
 
     internal DayWindow(Project project,PowerBoard snapshot)
     {
-        site=project;board=snapshot;movingSun=site.Sun.Mode==Mode.Location;
+        site=project;board=snapshot;movingSun=site.Sun.Moving;
         Title="24-hour test  ·  "+site.Name;
         Width=1000;Height=802;MinWidth=720;MinHeight=485;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;
@@ -56,7 +59,7 @@ sealed class DayWindow:Window
         title.Children.Add(Label("24-hour test",20,true));
         location.Margin=new Thickness(0,3,10,0);title.Children.Add(location);
         Cell(header,title,0);
-        if(site.Sun.Mode!=Mode.Location)
+        if(!site.Sun.Moving)
         {
             Button? light=null;
             light=ActionButton("Use location day",()=>{
@@ -84,10 +87,11 @@ sealed class DayWindow:Window
         var summaryLine=Columns(1,0);
         summaryLine.Margin=new Thickness(0,12,0,8);summary.Margin=new Thickness(0,0,7,0);
         Cell(summaryLine,summary,0);Cell(summaryLine,metric,1);
-        var metrics=new List<string>{"Battery charge","AC delivered","AC requested","Solar used","Stored energy"};
-        if(board.Parts.Any(AirControl.Supports))metrics.Add("Room temperature");
-        metric.ItemsSource=metrics;metric.SelectedIndex=0;
-        metric.SelectionChanged+=(_,_)=>{if(day!=null && metric.SelectedIndex>=0)plot.Chart(day,metric.SelectedIndex);};
+        bool grid=board.Parts.Any(p=>p.Policy is {Grid:not GridMode.Off});
+        if(grid)metrics.Add((DayMetric.Grid,"Grid import"));
+        if(board.Parts.Any(AirControl.Supports))metrics.Add((DayMetric.Room,"Room temperature"));
+        metric.ItemsSource=metrics.Select(m=>m.Name).ToArray();metric.SelectedIndex=0;
+        metric.SelectionChanged+=(_,_)=>{if(day!=null && metric.SelectedIndex>=0)plot.Chart(day,metrics[metric.SelectedIndex].Kind);};
         results.Children.Add(summaryLine);
         results.Children.Add(plot);
         plot.Seek=sec=>{if(day!=null)time.Value=sec;};
@@ -102,13 +106,16 @@ sealed class DayWindow:Window
         lossB=Cell(nav,ActionButton("B   First gap",()=>Gap(day?.B)),3);
         foreach(var b in new[]{lossA,lossB})b.Margin=new Thickness(6,0,0,0);
         nav.Margin=new Thickness(0,0,0,10);results.Children.Add(nav);
-        string[] labels=["At this time","Battery","Solar used","Demand / served","Room","Full day","At sunrise","Solar / AC out","Unserved energy","Supply gaps",""];
-        for(int i=0;i<labels.Length;i++)
+        List<string> labels=["At this time","Battery",grid?"Solar / grid import":"Solar used","Demand / served",
+            "Room","Full day","At sunrise","Solar / AC out"];
+        if(grid)labels.Add("Grid import");
+        labels.AddRange(["Unserved energy","Time without power","Gap at cursor"]);
+        for(int i=0;i<labels.Count;i++)
         {
             dataRows.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
             Grid.SetRow(Cell(dataRows,RowText(labels[i],i is 0 or 5,UiTheme.Muted),0),i);
         }
-        readingsA=new(dataRows,1);readingsB=new(dataRows,2);
+        readingsA=new(dataRows,1,grid);readingsB=new(dataRows,2,grid);
         results.Children.Add(Block(dataRows,12,8));
         legend.Margin=new Thickness(0,7,4,2);results.Children.Add(legend);
         body.Children.Add(new ScrollViewer{Content=results,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,
@@ -139,8 +146,10 @@ sealed class DayWindow:Window
     sealed class Readings
     {
         readonly TextBlock[] rows;
-        public Readings(Grid table,int column)
+        readonly bool grid;
+        public Readings(Grid table,int column,bool showGrid)
         {
+            grid=showGrid;
             rows=Enumerable.Range(0,table.RowDefinitions.Count).Select(i=>RowText("",i is 0 or 5)).ToArray();
             for(int i=0;i<rows.Length;i++)Grid.SetRow(Cell(table,rows[i],column),i);
         }
@@ -152,21 +161,22 @@ sealed class DayWindow:Window
             rows[5].Foreground=result.Gaps.Length>0?Alert:UiTheme.Ink;
             rows[6].Text=result.Sunrise is { } p?Charge(p):"No sunrise in this test";
             rows[7].Text=$"{result.SolarWh/1000:0.00} / {result.UsedWh/1000:0.00} kWh";
+            if(grid)rows[8].Text=result.ImportedWh is >0 and <10?"<0.01 kWh":$"{result.ImportedWh/1000:0.00} kWh";
             var missed=Math.Max(0,result.RequestedWh-result.UsedWh);
-            rows[8].Text=missed<.001?"None":missed<10?$"{missed:0.##} Wh":$"{missed/1000:0.00} kWh";
-            rows[9].Text=Duration(result.InterruptedSeconds);
+            rows[^3].Text=missed<.001?"None":missed<10?$"{missed:0.##} Wh":$"{missed/1000:0.00} kWh";
+            rows[^2].Text=Duration(result.InterruptedSeconds);
         }
         public void At(DayResult result,int i)
         {
             var p=result.Points[i];
             rows[1].Text=Charge(p);
-            rows[2].Text=$"{p.SolarW:N0} W";
+            rows[2].Text=grid?$"{p.SolarW:N0} / {p.GridW:N0} W":$"{p.SolarW:N0} W";
             rows[3].Text=$"{p.RequestedW:N0} / {p.DeliveredW:N0} W";
             rows[4].Text=p.TemperatureF.HasValue?$"#{result.RoomId}   ·   {AirReadout.Degrees(p.TemperatureF.Value)}":"No AC";
             var previous=i>0?result.Points[i-1].Second:-.01;
             var gap=result.Gaps.FirstOrDefault(g=>g.To>previous && (i==0?g.From==0:g.From<p.Second));
-            rows[10].Foreground=gap.Why!=null?Alert:UiTheme.Muted;
-            rows[10].Text=gap.Why==null?"":$"{result.At(gap.From):HH:mm:ss}–{result.At(gap.To):HH:mm:ss}   {gap.Why}";
+            rows[^1].Foreground=gap.Why!=null?Alert:UiTheme.Muted;
+            rows[^1].Text=gap.Why==null?"":$"{result.At(gap.From):HH:mm:ss}–{result.At(gap.To):HH:mm:ss}   {gap.Why}";
         }
     }
     void Gap(DayResult? result)
@@ -201,7 +211,7 @@ sealed class DayWindow:Window
             state.Foreground=UiTheme.Muted;state.Text="Calculating both designs…";
             var sky=site.Sun;
             if(movingSun && sky.Mode!=Mode.Location)
-                sky=sky.AtLocal(ApplianceSchedule.ClockAt(sky,0));
+                sky=sky.LocationDay();
             var local=ApplianceSchedule.ClockAt(sky,board.Energy?.Seconds??0);
             location.Text=$"{local:ddd d MMM yyyy, HH:mm}   ·   "+(movingSun?sky.Place+"   ·   Location sun":$"{sky.Mode} light held fixed");
             var sample=new Project{Sun=sky,Roofs=site.Roofs,Units=site.Units,Cables=site.Cables};
@@ -217,14 +227,10 @@ sealed class DayWindow:Window
             dawn.IsEnabled=first.Dawn>=0;
             dawn.Content=first.Sunrise is DayPoint rise?$"Sunrise   {rise.Clock:HH:mm}":"No sunrise";
             lossA.IsEnabled=first.Gaps.Length>0;lossB.IsEnabled=second.Gaps.Length>0;
+            plot.Chart(result,metrics[metric.SelectedIndex].Kind);
             time.Value=double.IsFinite(cursor)?cursor:first.Sunrise?.Second??time.Maximum;
-            plot.Chart(result,metric.SelectedIndex);ReadCursor();
-            double saved=first.InterruptedSeconds-second.InterruptedSeconds;
-            summary.Text=(!first.Requested && !second.Requested)?"No loads switched on":
-                Math.Abs(saved)>=1?$"{(saved>0?"B":"A")} reduces time without power by {Duration(Math.Abs(saved))}":
-                first.Gaps.Length==0 && second.Gaps.Length==0 && first.Requested && second.Requested?
-                (first.Dawn>=0?"Both supply every load through sunrise":"Both supply every load for 24 hours"):
-                "Compare supply gaps over 24 hours";
+            ReadCursor();
+            summary.Text=Summary(first,second);
             state.Text="Preview only. Watts average the preceding interval (up to 5 min). "+
                 (movingSun?"Sunrise follows the site clock.":"Fixed light has no sunrise. Try a location day.");
             var info=first.Notes.Concat(second.Notes).Distinct().ToArray();
@@ -241,6 +247,20 @@ sealed class DayWindow:Window
             if(running==job)running=null;
             job.Dispose();
         }
+    }
+
+    static string Summary(DayResult a,DayResult b)
+    {
+        if(!a.Requested && !b.Requested)return "No loads switched on";
+        double saved=a.InterruptedSeconds-b.InterruptedSeconds;
+        if(Math.Abs(saved)>=1)return $"{(saved>0?"B":"A")} reduces time without power by {Duration(Math.Abs(saved))}";
+        if(a.Gaps.Length>0 || b.Gaps.Length>0 || !a.Requested || !b.Requested)return "Compare supply gaps over 24 hours";
+        if(a.ImportedWh==0 && b.ImportedWh==0)
+            return a.Dawn>=0?"Both supply every load through sunrise":"Both supply every load for 24 hours";
+        if(a.ImportedWh==0 || b.ImportedWh==0)return $"Both meet demand   ·   Only {(a.ImportedWh>0?"A":"B")} uses grid power";
+        double difference=a.ImportedWh-b.ImportedWh;
+        return Math.Abs(difference)<10?"Both meet demand with grid power":
+            $"Both meet demand   ·   {(difference>0?"B":"A")} imports {Math.Abs(difference)/1000:0.00} kWh less from the grid";
     }
 
     // Both columns support the same choices. For example set A and B to
@@ -268,9 +288,9 @@ sealed class DayWindow:Window
             {
                 string Info(int n)
                 {
-                    double v=s.Volts+(n+1)*s.ExtraVolts;
-                    if(v<s.Minimum)return $"{v:0.#} Vmp is below {s.Minimum:0.#} V. This string stays inactive.";
-                    return v>s.Limit?$"{v:0.#} Vmp exceeds {s.Limit:0.#} V. This string will drop out.":
+                    double v=s.Extended(n+1);
+                    if(v<s.Minimum)return $"{v:0.####} Vmp is below {s.Minimum:0.#} V. This string stays inactive.";
+                    return v>s.Limit?$"{v:0.####} Vmp exceeds {s.Limit:0.#} V. This string will drop out.":
                         $"{s.Count+n+1} panels · {v:0.#} Vmp · repeats the last panel’s light and shade.";
                 }
                 choices.Add(new($"Extend string at #{s.Feed}",

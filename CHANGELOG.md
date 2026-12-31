@@ -2,6 +2,31 @@
 
 [Downloads](https://github.com/Salutatorian/solar-editor/releases/latest) · [Report a bug](https://github.com/Salutatorian/solar-editor/issues/new/choose) · [All commits](https://github.com/Salutatorian/solar-editor/commits/main)
 
+## 0.12.0 · Battery recovery and grid backup
+
+[Release](https://github.com/Salutatorian/solar-editor/releases/tag/v0.12.0) · [Changes since 0.11.2](https://github.com/Salutatorian/solar-editor/compare/v0.11.2...v0.12.0) · [Simulation checks and references](POWER.md#how-we-checked-it)
+
+- **Fixed** an empty battery staying at zero when the appliances requested more power than the morning sun could provide. PV now charges the bank while AC waits for the restart percentage.
+- **Added** per-inverter reserve, restart, grid source, grid start and stop levels and a charging limit in watts. Try an outage in **Grid backup practice**.
+- **Added** a grid import curve and daily kWh to **Run 24 hours** when grid support is enabled. **Trace power** shows why a load is waiting and follows a wired grid feed during import.
+- **Changed** the tracker estimate so a fully shaded string cannot suppress a sunny string in parallel. A missing weather snapshot follows the local day again.
+- **Corrected** pack power limits, uneven battery sharing, charge transfer during thermostat operation and interruptions in short schedules. A branch cannot trip from appliance demand while the inverter is only charging.
+- **Extended** logical BMS links and matched-pack jumpers to LifePower4 48 V V2 and WallMount profiles. Older projects keep grid charging off. [New saved state requires 0.12.0](EQUIPMENT.md#saving-and-limits).
+
+<details>
+<summary>See a bank recovering under morning sun</summary>
+
+![Appliance practice at 08:00 with solar charging and the AC restart level visible](docs/images/pv-recovery.png)
+
+</details>
+
+<details>
+<summary>See grid demand over a full day</summary>
+
+![The overnight comparison shows when two battery configurations draw from the grid](docs/images/grid-import.png)
+
+</details>
+
 ## 0.11.2 · Power controls in every Equipment tab
 
 [Release](https://github.com/Salutatorian/solar-editor/releases/tag/v0.11.2) · [Changes since 0.11.1](https://github.com/Salutatorian/solar-editor/compare/v0.11.1...v0.11.2)

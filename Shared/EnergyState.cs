@@ -7,7 +7,7 @@ partial record EnergyState(double Seconds,Dictionary<int,double> StoredWh,double
     public Dictionary<int,RoomState>? Rooms {get;init;}
     public RoomState Room(BoardPart part)=>Rooms!=null && Rooms.TryGetValue(part.Id,out var room)?room:RoomState.Initial(part);
 }
-enum SupplyFault { None, Overload, BranchOverload, Depleted, BatteryLimit, Unsupported, NoBank }
+enum SupplyFault { None, Overload, BranchOverload, Depleted, BatteryLimit, Unsupported, NoBank, Recovering, GridLimit }
 readonly record struct SupplyFailure(SupplyFault Fault,int Breaker=0,int Slot=0);
 
 partial record EnergyReading(EnergyState State, float SolarW,float BatteryW,float LoadW,float DemandW,
