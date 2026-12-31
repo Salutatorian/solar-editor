@@ -38,6 +38,43 @@ internal sealed partial class PortableWindow
             }
             throw new Exception(w.Title+" missing result control "+label);
         }
+        // The shortcut must stay outside every inspector, including the custom
+        // Wireways form. Returning to power must keep the same board and clock.
+        if(!Find(this,"Power simulation").IsEffectivelyEnabled)
+            throw new Exception("Missing direct power shortcut in the editor.");
+        var board=new BoardWindow(example,1){Width=870,Height=560};
+        Open(board);
+        var power=Find(board,"Power simulation");
+        if(power.GetVisualAncestors().OfType<ScrollViewer>().Any())
+            throw new Exception("Power simulation scrolls out of view.");
+        var pause=In<Button>(board).Single(x=>x.Content?.ToString()?.StartsWith("Pause  ")==true);
+        Click(pause);
+        var saved=board.Board;
+        foreach(var name in new[]{"Board","House & RV","Inverters","Batteries","Breakers","Combiners & feeds",
+            "Appliances","Racks","Wireways","Cables"})
+        {
+            Click(Find(board,name));board.UpdateLayout();
+            if(!power.IsEffectivelyVisible || power.Bounds.Width<100 ||
+                In<Button>(board).Any(x=>Equals(x.Content,"Run 24 hours")) ||
+                !In<TextBlock>(board).Any(t=>t.Text=="AC out"))
+                throw new Exception("Missing persistent meters in "+name);
+            Click(power);board.UpdateLayout();
+            if(!Find(board,"Run 24 hours").IsEffectivelyEnabled || board.Board!=saved || !Equals(pause.Content,"Run"))
+                throw new Exception("Returning to power changed board or playback in "+name);
+        }
+        Click(Find(board,"Batteries"));
+        Click(pause);
+        for(int i=0;i<100 && board.Board.Energy!.Seconds==saved.Energy!.Seconds;i++)await Task.Delay(50);
+        if(board.Board.Energy!.Seconds<=saved.Energy!.Seconds)throw new Exception("Clock stopped while browsing.");
+        Click(power);
+        if(!pause.Content!.ToString()!.StartsWith("Pause  "))throw new Exception("Lost running clock on return.");
+        board.Close();
+        var empty=new BoardWindow(NewScene(),1,true);
+        Open(empty);
+        if(!Find(empty,"Run 24 hours").IsEnabled || !In<TextBlock>(empty).Any(t=>t.Text=="No bank") || empty.Accepted)
+            throw new Exception("Direct power on an empty project created equipment or hid the controls.");
+        empty.Close();
+        Console.WriteLine("Power simulation stays accessible across all equipment tabs with live and paused clocks.");
         var timer=new ScheduleWindow(b,example.Sun,12);
         Open(timer);
         await Ready(timer,"Save schedules");

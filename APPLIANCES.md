@@ -6,17 +6,17 @@ To compare starting inputs, pause the clock, switch **Power variation** off and 
 
 ## Daily schedules
 
-Open **Equipment → Power → Schedules** to set one or more runs per appliance, including runs across midnight. Leave its power switch on. An AC that is outside its scheduled hours draws no power and its room drifts toward ambient. Open [Overnight practice](DAY-TEST.md) to compare two thermostat targets while charging an EV.
+Open **Power simulation → Schedules** to set one or more runs per appliance, including runs across midnight. Leave its power switch on. An AC that is outside its scheduled hours draws no power and its room drifts toward ambient. Open [Overnight practice](DAY-TEST.md) to compare two thermostat targets while charging an EV.
 
 ## Cooling, heating and workshop loads
 
-Open **Appliance practice**. Click a device name in **Power** to inspect it. Drag the plug from an appliance to a compatible outlet. The heater and both cooling units require direct outlets in the simulation. The heater and sander have two blades. The mini-split’s indoor head and outdoor unit move together, with one cord at the outdoor end. The heater and mini-split start with a six-foot cable limit when no custom cut length is set.
+Open **Appliance practice**. Click a device name in **Power simulation** to inspect it. Drag the plug from an appliance to a compatible outlet. The heater and both cooling units require direct outlets in the simulation. The heater and sander have two blades. The mini-split’s indoor head and outdoor unit move together, with one cord at the outdoor end. The heater and mini-split start with a six-foot cable limit when no custom cut length is set.
 
 The sander draws 60% to 100% as the modeled workload changes. The heater varies by up to 1.5% around the selected setting. Compressor starting surge and tool stall are outside the simulation.
 
 ## AC remotes
 
-Select **Mini-split** or **Window AC** under **Equipment → Power**, or click the unit on the board. The remote shows the target in Fahrenheit and Celsius. **Cooler** and **Warmer** change it by one degree Fahrenheit. Tap **Fan** to cycle speeds. **Fan only** stops the compressor and disables the temperature keys. **Reset remote** restores 72°F cooling and the original fan setting. Use **Apply** and save the project to keep your settings.
+Select **Mini-split** or **Window AC** under **Power simulation**, or click the unit on the board. The remote shows the target in Fahrenheit and Celsius. **Cooler** and **Warmer** change it by one degree Fahrenheit. Tap **Fan** to cycle speeds. **Fan only** stops the compressor and disables the temperature keys. **Reset remote** restores 72°F cooling and the original fan setting. Use **Apply** and save the project to keep your settings.
 
 ### Try a cooling cycle
 

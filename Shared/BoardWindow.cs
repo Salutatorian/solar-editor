@@ -29,7 +29,7 @@ sealed partial class BoardWindow:Window
     readonly Canvas marks=new(){IsHitTestVisible=false,ClipToBounds=true};
     readonly Image viewport=new(){Stretch=Stretch.Fill};
     readonly StackPanel pane=new(){Margin=new Thickness(12,9,12,12)};
-    readonly ScrollViewer scroll=new(){Width=310};
+    readonly ScrollViewer scroll=new();
     readonly TextBlock status=new(){FontSize=12,Margin=new Thickness(9,6,9,6),TextWrapping=TextWrapping.Wrap};
     readonly TextBlock badge=new(){FontSize=12,Foreground=Brushes.White,Background=Brushes.Black,
         Padding=new Thickness(6,3,6,3),IsHitTestVisible=false};
@@ -51,13 +51,13 @@ sealed partial class BoardWindow:Window
     const string Tip="Drag a case to move it. Double-click to open. Drag appliance plugs to outlets. Right-drag rotates. Wheel zooms.";
 #if WINDOWS
     readonly Renderer renderer;
-    public BoardWindow(Project project,int roofId,Renderer renderer)
+    public BoardWindow(Project project,int roofId,Renderer renderer,bool showPower=false)
 #else
     readonly SoftwareRenderer renderer=new();
     WriteableBitmap? pixels;
     byte[]? buffer;
     IPointer? held;
-    public BoardWindow(Project project,int roofId)
+    public BoardWindow(Project project,int roofId,bool showPower=false)
 #endif
     {
 #if WINDOWS
@@ -78,7 +78,7 @@ sealed partial class BoardWindow:Window
         foreach(var kind in Enum.GetValues<DeviceKind>())
             Top(CategoryName(kind),()=>{serviceOnly=false;powerPage=false;library=kind;search="";boardPage=false;Refresh(false);});
         Top("Wireways",()=>{
-            powerPage=false;session.Select(0);library=null;boardPage=false;refreshAir=null;refreshHouse=null;airClock=null;pane.Children.Clear();
+            powerPage=false;session.Select(0);library=null;boardPage=false;refreshAir=null;refreshHouse=null;pane.Children.Clear();
 #if WINDOWS
             scroll.ScrollToTop();
 #else
@@ -86,8 +86,6 @@ sealed partial class BoardWindow:Window
 #endif
             WirewayForm(null);cached=null;Queue();
         });
-        Top("Power",ShowPower);
-        clockControl=ButtonFor("Run",PlayPause);bar.Children.Add(clockControl);
         Top("Cables",()=>{session.Select(0);Inspect();});
         example=ButtonFor("EG4 practice",()=>{session.Practice();Inspect();});bar.Children.Add(example);
         Top("Undo",()=>History(false));Top("Redo",()=>History(true));
@@ -106,8 +104,13 @@ sealed partial class BoardWindow:Window
             cached=null;Queue();
         }
         UiTheme.Changed+=PaletteChanged;
+        // This header belongs to the window. Changing a tool rebuilds only the
+        // scrolling inspector, including when Wireways opens its own form.
+        var sidebar=new DockPanel{Width=310,Background=UiTheme.Paper};
+        StudyUi.DockAt(sidebar,PowerHeader(),Dock.Top);
         scroll.Content=pane;scroll.Background=UiTheme.Paper;
-        DockPanel.SetDock(scroll,Dock.Right);body.Children.Add(scroll);
+        sidebar.Children.Add(scroll);
+        DockPanel.SetDock(sidebar,Dock.Right);body.Children.Add(sidebar);
         stage.Children.Add(viewport);stage.Children.Add(marks);
         body.Children.Add(stage);Content=body;
         Closed+=(_,_)=>{
@@ -132,8 +135,8 @@ sealed partial class BoardWindow:Window
         if(Board.Parts.Length==0)library=DeviceKind.Inverter;
         else if((Board.Parts.FirstOrDefault(HousePanel.IsPanel) ?? Board.Parts.FirstOrDefault(p=>p.Spec.Style=="metered-box") ??
                  Board.Parts.FirstOrDefault(p=>p.Model=="inv-eg4-6000xp")) is BoardPart first)session.Select(first.Id);
-        powerPage=Board.Energy!=null;
-        if(powerPage)session.Select(0);
+        powerPage=showPower || Board.Energy!=null;
+        if(powerPage){library=null;session.Select(0);}
         Refresh();
     }
     void Finish(bool remove)
@@ -149,7 +152,7 @@ sealed partial class BoardWindow:Window
     void Refresh(bool geometry=true)
     {
         if(geometry)cached=null;
-        meterRows.Clear();devicePower=null;refreshAir=null;refreshHouse=null;airClock=null;
+        meterRows.Clear();devicePower=null;refreshAir=null;refreshHouse=null;
         example.IsEnabled=Board.Parts.Length==0;
         pane.Children.Clear();
 #if WINDOWS
@@ -211,17 +214,11 @@ sealed partial class BoardWindow:Window
             float.IsFinite(value)&&value>=min&&value<=max)return value;
         throw new FormatException($"Use a value from {min} to {max}.");
     }
-    ComboBox Choice(string[] names,int index,Button? beside=null)
+    ComboBox Choice(string[] names,int index)
     {
         var choice=new ComboBox{ItemsSource=names,SelectedIndex=index,Margin=new Thickness(2),
             HorizontalAlignment=HorizontalAlignment.Stretch,MaxDropDownHeight=330,FontSize=13};
-        if(beside==null)pane.Children.Add(choice);
-        else
-        {
-            var row=new DockPanel();
-            DockPanel.SetDock(beside,Dock.Right);row.Children.Add(beside);
-            row.Children.Add(choice);pane.Children.Add(row);
-        }
+        pane.Children.Add(choice);
         return choice;
     }
     void Description(DeviceSpec spec,bool title=true)

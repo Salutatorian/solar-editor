@@ -1,6 +1,6 @@
 # Will it last the night?
 
-Open **Overnight practice** under **File → Examples** on Windows or **Examples** on Linux and macOS. In **Equipment → Power** choose **Run 24 hours**. The live clock pauses while you compare two versions of the same project. You can try changes in either column. Closing the window leaves your switches, charge, room temperatures and layout intact.
+Open **Overnight practice** under **File → Examples** on Windows or **Examples** on Linux and macOS. In **Power simulation** choose **Run 24 hours**. The live clock pauses while you compare two versions of the same project. You can try changes in either column. Closing the window leaves your switches, charge, room temperatures and layout intact.
 
 ![The existing battery bank reaches zero before sunrise. An extra battery carries the same loads through the night.](docs/images/day-test.png)
 
@@ -29,7 +29,7 @@ These rounded simulation results start from a fresh example. Live playback chang
 
 ## Set a daily schedule
 
-Open **Equipment → Power → Schedules**, or select an appliance and choose **Schedule**. Switch **Power** on, select **+ Add hours**, then set a start and end in 24-hour time. Add more periods for a split day. For a run through midnight enter a later start than end, such as **21:30** to **06:00**. The start is included and the end is excluded. Each period must have a different start and end. Overlaps are rejected.
+Open **Power simulation → Schedules**, or select an appliance and choose **Schedule**. Switch **Power** on, select **+ Add hours**, then set a start and end in 24-hour time. Add more periods for a split day. For a run through midnight enter a later start than end, such as **21:30** to **06:00**. The start is included and the end is excluded. Each period must have a different start and end. Overlaps are rejected.
 
 ![A charger on an overnight schedule and two air conditioners with different hours](docs/images/schedules.png)
 

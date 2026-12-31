@@ -1,5 +1,7 @@
 # Equipment board
 
+The top right of the board shows solar watts, AC output and battery charge. Use **Run** or **Pause** from any tool. **Power simulation** reopens [the full controls](POWER.md) in the same window. Use **Apply** when you want to return to the main project.
+
 Open **Examples → EG4 practice.solar**, then choose **Equipment**. The board follows a roof edge. You can also open **Equipment** on a new project and press **EG4 practice** on an empty board. It places seven devices and leaves the local leads for you to add.
 
 Open **Wireway practice.solar** for a second board with some local cables already routed through an open wireway. Both examples are editable layouts with invented dimensions.

@@ -67,7 +67,7 @@ sealed partial class BoardWindow
         {
             if(ok)Refresh();else Say();
         }
-        Pair(d.On?"Main on · turn off":"Main off · turn on",()=>Changed(session.Toggle(d.Id,-1)),"Power",ShowPower);
+        ButtonRow(d.On?"Main on · turn off":"Main off · turn on",()=>Changed(session.Toggle(d.Id,-1)));
         Heading($"Circuits  ·  {free} of 30 spaces free");
         int slot=session.HouseSlot;
         string Space(int n)

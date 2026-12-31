@@ -34,7 +34,7 @@ Open **Examples → Courtyard.solar** for an editable U-shaped outline and loose
 
 ## Equipment
 
-Choose **File → Examples → Overnight practice**, then **Power → Run 24 hours** to [compare battery and panel upgrades](DAY-TEST.md). **House panel practice** has a [configurable breaker panel](HOUSE-PANEL.md) and separate wall outlets. Choose **Trace power** on an appliance to see [what supplies it](TRACE-POWER.md). For panel losses open **Stats → Shade map** in the main editor.
+Choose **File → Examples → Overnight practice**, then **Power simulation → Run 24 hours** to [compare battery and panel upgrades](DAY-TEST.md). **House panel practice** has a [configurable breaker panel](HOUSE-PANEL.md) and separate wall outlets. Choose **Trace power** on an appliance to see [what supplies it](TRACE-POWER.md). For panel losses open **Stats → Shade map** in the main editor.
 
 Open **EG4 practice.solar** and choose **Equipment**. Double-click a case to expose or cover the terminals. The [equipment guide](EQUIPMENT.md) covers local cables, wireways and project compatibility.
 
@@ -106,7 +106,7 @@ Lengths are measured from modeled box ports. The editor rejects closed strings, 
 
 Run `python tools/rear_audit.py` to export the row-by-row CSV. A question mark means missing or conflicting evidence. The underlying [rear table](Catalog/Rear.tsv) joins by exact name and source. In the upright rear view, L and R describe positive on the left or right and B describes the lower positive on the REC edge arrangement.
 
-The [equipment Power tab](POWER.md) uses the roof estimate as input to its battery and appliance model.
+The [Power simulation view](POWER.md) uses the roof estimate as input to its battery and appliance model.
 
 The roof estimate uses approximate solar angles, a simplified air-mass model or current modeled weather, 12 direct-sun samples per panel, isotropic diffuse sky, ground reflectance 0.2 and a linear cell-temperature correction. Roof and panel occlusion affect estimated DC. The estimate excludes rear-side gain, inverter losses, electrical mismatch, detailed beam shadows and energy integration.
 

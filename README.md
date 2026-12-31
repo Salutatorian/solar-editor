@@ -33,7 +33,7 @@ Left-drag empty space to pan, right-drag to orbit, and scroll or drag the middle
 
 ## Will it last the night?
 
-Open **Overnight practice** from the examples and choose **Equipment → Power → Run 24 hours**. Compare the existing design with an extra battery. Click **Sunrise** to see how much charge remains or **First gap** to find out when a load lost power. Then try extending the solar string by two panels, or compare the mini-split at **68°F** and **74°F**.
+Open **Overnight practice** from the examples and choose **Power simulation → Run 24 hours**. Compare the existing design with an extra battery. Click **Sunrise** to see how much charge remains or **First gap** to find out when a load lost power. Then try extending the solar string by two panels, or compare the mini-split at **68°F** and **74°F**.
 
 ![Battery charge and a simulated supply interruption before sunrise](docs/images/day-test.png)
 
@@ -46,9 +46,11 @@ The previous 15 examples still work. Projects with schedules, a configurable pan
 
 ## Equipment board
 
-Open **Appliance practice** to run a mini-split, window AC, heater and finishing sander from one simulated solar system. On Mac or Linux, click **Equipment** after opening the example. In **Power**, select **Heater** and switch to low heat. Watch the AC demand fall and check whether the batteries are still discharging. Select **Mini-split** or **Window AC** to open its [remote](APPLIANCES.md#ac-remotes), change the temperature or fan speed, and watch the live watts. Set **68°F** and select **60×** to [watch the room cool](APPLIANCES.md#try-a-cooling-cycle). Switch the unit off to watch it warm up again.
+Choose **Power simulation** beside **Equipment** to open the live controls directly. Solar watts, AC output and battery charge stay visible above the equipment sidebar. Click **Power simulation** there to return from any device or tool without closing the board. [See the controls](POWER.md)
 
-Open **Power practice** for an EG4 18kPV, or **Hybrid practice** for a 12kPV. Choose **Equipment → Power** to watch a wired three-battery rack charge, try the appliance switches and advance the simulated day. See [Power and controls](POWER.md) for assumptions and supported hardware. These examples require 0.10.1 or later. They run at 1× by default. Use **Pause** to hold the clock. Switching **Power variation** off removes fluctuations while the thermostat continues to run.
+Open **Appliance practice** to run a mini-split, window AC, heater and finishing sander from one simulated solar system. On Mac or Linux, click **Equipment** after opening the example. In **Power simulation**, select **Heater** and switch to low heat. Watch the AC demand fall and check whether the batteries are still discharging. Select **Mini-split** or **Window AC** to open its [remote](APPLIANCES.md#ac-remotes), change the temperature or fan speed, and watch the live watts. Set **68°F** and select **60×** to [watch the room cool](APPLIANCES.md#try-a-cooling-cycle). Switch the unit off to watch it warm up again.
+
+Open **Power practice** for an EG4 18kPV, or **Hybrid practice** for a 12kPV. Choose **Power simulation** to watch a wired three-battery rack charge, try the appliance switches and advance the simulated day. See [Power and controls](POWER.md) for assumptions and supported hardware. These examples require 0.10.1 or later. They run at 1× by default. Use **Pause** to hold the clock. Switching **Power variation** off removes fluctuations while the thermostat continues to run.
 
 Try **RV practice** and **House practice** to compare a mixed-outlet box with a separate split-phase home panel. The [appliance guide](APPLIANCES.md) describes household loads, the TT-30 cord and the Level 2 charging scenario.
 

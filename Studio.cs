@@ -385,10 +385,11 @@ partial class Studio : Window
         dialog.Content=page;
         dialog.ShowDialog();
     }
-    void OpenBoard()
+    void OpenBoard()=>OpenEquipment(false);
+    void OpenEquipment(bool showPower)
     {
         LeaveFlight();EndGesture(false);
-        var window=new BoardWindow(project,roofId,renderer){Owner=this};
+        var window=new BoardWindow(project,roofId,renderer,showPower){Owner=this};
         previewOpen=true;
         try {window.ShowDialog();}
         finally {previewOpen=false;Rebuild();}
@@ -500,12 +501,23 @@ partial class Studio : Window
             b.Padding=new(13,3,13,3);b.Margin=new(1,1,1,1);
             b.Click+=(_,_)=>{scroll.Visibility=Visibility.Visible;Switch(mode);};
             tabs.Add(mode,b);DockIn(bar,b,Dock.Left);
-            if(mode==Tool.Wiring)DockIn(bar,Btn("Equipment",OpenBoard),Dock.Left);
+            if(mode==Tool.Wiring)
+            {
+                DockIn(bar,Btn("Equipment",OpenBoard),Dock.Left);
+                var simulation=Btn("Power simulation",()=>OpenEquipment(true));
+                simulation.ToolTip="Go directly to the power controls in Equipment.";
+                DockIn(bar,simulation,Dock.Left);
+            }
         }
         var fly=Btn("Fly",EnterFlight);
         fly.ToolTip="Fly with WASD and the mouse (Tab). Press Esc or Tab for CAD.";
         var views=Horizontal(fly,Btn("Top",TopView),Btn("Front",FrontView),Btn("Fit all",()=>FocusSite(true)));
         views.HorizontalAlignment=HorizontalAlignment.Right;bar.Children.Add(views);
+        bar.SizeChanged+=(_,e)=>{
+            if(!e.WidthChanged)return;
+            double pad=e.NewSize.Width<1000?6:13;
+            foreach(var tab in tabs.Values)tab.Padding=new(pad,3,pad,3);
+        };
         DockIn(page,bar,Dock.Top);
         DockIn(page,new Border{Height=1,Background=Rule},Dock.Top);
         var bottom=new DockPanel{Height=25,Margin=new(9,0,9,0)};

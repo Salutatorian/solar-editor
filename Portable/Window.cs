@@ -73,7 +73,11 @@ internal sealed partial class PortableWindow:Window
         foreach(var tab in Enum.GetValues<Tool>())
         {
             buttons[tab]=ActionButton(tab==Tool.Site?"Roof":tab.ToString(),()=>Switch(tab));
-            if(tab==Tool.Wiring)ActionButton("Equipment",OpenBoard);
+            if(tab==Tool.Wiring)
+            {
+                ActionButton("Equipment",()=>OpenBoard(false));
+                ActionButton("Power simulation",()=>OpenBoard(true));
+            }
         }
         ActionButton("Top",()=>{project.Camera=project.Camera with {Elevation=89.95f,Azimuth=0};Queue();});
         ActionButton("Fit all",FitAll);
@@ -185,10 +189,10 @@ internal sealed partial class PortableWindow:Window
         return bar;
     }
 
-    async void OpenBoard()
+    async void OpenBoard(bool showPower)
     {
         if(flying)ToggleFly();
-        var window=new BoardWindow(project,roofId);
+        var window=new BoardWindow(project,roofId,showPower);
         await window.ShowDialog(this);
         if(window.Accepted)Edit(()=>project.SetEquipment(window.Removed?null:window.Board));
     }

@@ -81,7 +81,7 @@ sealed partial class BoardWindow
             BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(18),Padding=new Thickness(10),
             Margin=new Thickness(3,9,3,5),Child=handset});
         Heading("Simulation speed");
-        PlaybackSpeed(true);
+        PlaybackSpeed();
         var ambient=Caption("");pane.Children.Add(ambient);
         var down=ButtonFor("−1°F room",()=>Key(AirAction.RoomDown));
         var up=ButtonFor("+1°F room",()=>Key(AirAction.RoomUp));
@@ -96,7 +96,7 @@ sealed partial class BoardWindow
             up.IsEnabled=air.TemperatureF<105;
         };
         UpdateMeters();
-        Pair("Reset remote",()=>Key(AirAction.Reset),"Power",ShowPower);
+        ButtonRow("Reset remote",()=>Key(AirAction.Reset));
         Note("Speed affects the whole board. At 60×, one minute passes each second.");
     }
 }

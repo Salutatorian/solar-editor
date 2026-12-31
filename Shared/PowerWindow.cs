@@ -1,9 +1,13 @@
 using System.Diagnostics;
 #if WINDOWS
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 #else
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Layout;
+using FontWeights=Avalonia.Media.FontWeight;
 using Avalonia.Threading;
 #endif
 
@@ -23,7 +27,9 @@ sealed partial class BoardWindow
     static readonly int[] Rates=[1,2,3,4,5,16,60,300,900,3600];
     TextBlock? totals,bank,notice,now,devicePower;
     Button clockControl=null!;
-    Button? airClock;
+    readonly TextBlock solarMeter=StudyUi.Label("",14,true);
+    readonly TextBlock outputMeter=StudyUi.Label("",14,true);
+    readonly TextBlock batteryMeter=StudyUi.Label("",14,true);
     readonly Dictionary<int,TextBlock> meterRows=[];
 
     void SetupPower()
@@ -60,17 +66,53 @@ sealed partial class BoardWindow
         if(PlugFit.Hinged(d.Spec) || d.Spec.Style=="pv-box" || HousePanel.IsPanel(d))AnimateLid(d.Id,!d.Open);
         Inspect();
     }
+    Border PowerHeader()
+    {
+        var stack=new StackPanel();
+        var buttons=StudyUi.Columns(1,-108);
+        var power=ButtonFor("Power simulation",ShowPower);
+        power.FontWeight=FontWeights.SemiBold;
+        StudyUi.Cell(buttons,power,0);
+        clockControl=StudyUi.Cell(buttons,ButtonFor("Run",PlayPause),1);
+        stack.Children.Add(buttons);
+        var line=StudyUi.Columns(1,1,1);
+        line.Margin=new Thickness(0,6,0,0);
+        void Meter(int i,string name,TextBlock value)
+        {
+            var column=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center};
+            var title=StudyUi.Label(name,12,false,UiTheme.Muted);
+            value.HorizontalAlignment=title.HorizontalAlignment=HorizontalAlignment.Center;
+            column.Children.Add(title);column.Children.Add(value);
+            StudyUi.Cell(line,column,i);
+        }
+        Meter(0,"Solar",solarMeter);Meter(1,"AC out",outputMeter);Meter(2,"Battery",batteryMeter);
+        stack.Children.Add(line);
+        return new Border{Child=stack,Padding=new Thickness(11,8,11,9),
+            BorderBrush=UiTheme.Rule,BorderThickness=new Thickness(0,0,0,1)};
+    }
+    static string ShortWatts(float watts)=>Math.Abs(watts) switch {
+        >=1_000_000=>$"{watts/1_000_000:0.##} MW",
+        >=100_000=>$"{watts/1000:0.##} kW",
+        _=>$"{watts:N0} W"};
     void ShowPower()
     {
-        library=null;boardPage=false;powerPage=true;Refresh(false);
+        if(powerPage)
+        {
+            // Return to the start without rebuilding a partially edited form.
+#if WINDOWS
+            scroll.ScrollToTop();
+#else
+            scroll.Offset=default;
+#endif
+            return;
+        }
+        library=null;boardPage=false;powerPage=true;keepScroll=false;Refresh(false);
     }
     void ClockDisplay()
     {
-        string action=powerTimer.IsEnabled?"Pause":"Run";
-        clockControl.Content=powerTimer.IsEnabled?$"Pause  {Rates[rateIndex]:N0}×":action;
-        if(airClock!=null)airClock.Content=action;
+        clockControl.Content=powerTimer.IsEnabled?$"Pause  {Rates[rateIndex]:N0}×":"Run";
     }
-    void PlaybackSpeed(bool withButton=false)
+    void PlaybackSpeed()
     {
         static string Rate(int n)=>n switch {
             1=>"1×   ·   Real time",
@@ -78,8 +120,7 @@ sealed partial class BoardWindow
             >=60=>$"{n:N0}×   ·   {n/60} min / sec",
             _=>$"{n:N0}×   ·   {n} sec / sec"
         };
-        airClock=withButton?ButtonFor("Run",PlayPause):null;
-        var speed=Choice(Rates.Select(Rate).ToArray(),rateIndex,airClock);
+        var speed=Choice(Rates.Select(Rate).ToArray(),rateIndex);
         speed.SelectionChanged+=(_,_)=>
         {
             if(speed.SelectedIndex<0 || speed.SelectedIndex==rateIndex)return;
@@ -134,6 +175,11 @@ sealed partial class BoardWindow
     void UpdateMeters()
     {
         if(session.Meter is not EnergyReading m)return;
+        // Reuse the meter used for the devices and full power page. Never
+        // advance the clock or replace an in-progress edit to show a reading.
+        solarMeter.Text=ShortWatts(m.SolarW);
+        outputMeter.Text=ShortWatts(m.LoadW);
+        batteryMeter.Text=m.CapacityWh>0?$"{100*m.StoredWh/m.CapacityWh:0.#}%":"No bank";
         UpdateTrace();
         if(!powerPage)
         {
@@ -149,7 +195,7 @@ sealed partial class BoardWindow
         now.Text=sky.Mode==Mode.Location?$"{sky.Time:ddd d MMM  ·  HH:mm:ss}   local time":
             $"{ApplianceSchedule.ClockAt(sky,m.State.Seconds):HH:mm:ss}   ·   {sky.Mode} sun (fixed)   ·   day {elapsed.Days+1}";
         string flow=m.BatteryW>0?"Charging":m.BatteryW<0?"Discharging":"Idle";
-        totals.Text=$"Solar    {m.SolarW:N0} W\nAC out    {m.LoadW:N0} W   /   {m.DemandW:N0} W requested\n{flow}    {Math.Abs(m.BatteryW):N0} W";
+        totals.Text=$"AC demand    {m.DemandW:N0} W\n{flow}    {Math.Abs(m.BatteryW):N0} W";
         bank.Text=(m.CapacityWh>0?$"{m.StoredWh/m.CapacityWh:P1}   ·   {m.StoredWh/1000:0.00} / {m.CapacityWh/1000:0.00} kWh":"No active bank")+
             $"\nBMS   {m.Reporting.Count} of {Board.Parts.Count(p=>p.Spec.Kind==DeviceKind.Battery)} reporting"+
             $"\nGenerated   {m.State.ProducedWh/1000:0.000} kWh\nDelivered   {m.State.UsedWh/1000:0.000} kWh";
@@ -185,7 +231,6 @@ sealed partial class BoardWindow
     }
     void PowerPane()
     {
-        Heading("Power simulation");
         now=Caption("");pane.Children.Add(now);
         Pair("Run 24 hours",OpenDayTest,"Schedules",()=>EditTimers());
         ButtonRow(Board.Variations?"Power variation   ·   On":"Power variation   ·   Off",()=>{
@@ -250,7 +295,7 @@ sealed partial class BoardWindow
         if(AirControl.Supports(d)){AirRemote(d);TimerButton(d);return;}
         if(!BoardSession.HasSwitch(d) && d.Spec.Style!="extension")return;
         devicePower=Caption("");pane.Children.Add(devicePower);UpdateMeters();
-        if(BoardSession.HasSwitch(d))Pair(SwitchText(d),()=>{session.Toggle(d.Id,-1);Refresh();},"Power",ShowPower);
+        if(BoardSession.HasSwitch(d))ButtonRow(SwitchText(d),()=>{session.Toggle(d.Id,-1);Refresh();});
         if(ApplianceSchedule.Supports(d))TimerButton(d);
         void Bit(string name,int index)
         {

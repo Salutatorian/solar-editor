@@ -2,6 +2,21 @@
 
 [Downloads](https://github.com/Salutatorian/solar-editor/releases/latest) · [Report a bug](https://github.com/Salutatorian/solar-editor/issues/new/choose) · [All commits](https://github.com/Salutatorian/solar-editor/commits/main)
 
+## 0.11.2 · Power controls in every Equipment tab
+
+[Release](https://github.com/Salutatorian/solar-editor/releases/tag/v0.11.2) · [Changes since 0.11.1](https://github.com/Salutatorian/solar-editor/compare/v0.11.1...v0.11.2)
+
+- **Added** a direct **Power simulation** button beside **Equipment** in the main editor.
+- **Moved** power controls above the scrolling sidebar. Check solar watts, AC output and battery charge while inspecting a device or browsing the catalog. Run, pause or return to the full simulation without using Apply.
+- **Removed** duplicate controls in device forms. The AC remote still lets you change the simulation speed.
+
+<details>
+<summary>See the new controls above a working AC remote</summary>
+
+![Power simulation, playback and three live readings above the remote](docs/images/power-shortcut.png)
+
+</details>
+
 ## 0.11.1 · Yellow sun
 
 [Release](https://github.com/Salutatorian/solar-editor/releases/tag/v0.11.1) · [Changes since 0.11.0](https://github.com/Salutatorian/solar-editor/compare/v0.11.0...v0.11.1)
