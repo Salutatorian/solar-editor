@@ -7,8 +7,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Artwork/SolarEditor.ico</ApplicationIcon>
     <AssemblyName>SolarEditor</AssemblyName>
-    <Version>0.11.0</Version>
+    <Version>0.11.1</Version>
     <UpdateRepository Condition="'$(UpdateRepository)' == ''">Salutatorian/solar-editor</UpdateRepository>
     <UpdateVariant Condition="'$(UpdateVariant)' == ''">standalone</UpdateVariant>
     <DefaultItemExcludes>$(DefaultItemExcludes);tests/**;Portable/**</DefaultItemExcludes>

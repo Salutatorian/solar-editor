@@ -429,6 +429,7 @@ internal sealed partial class PortableWindow:Window
         }
         var dialog=equipment.ShowDialog(this);
         await Task.Delay(160);
+        if(Icon==null || equipment.Icon==null)throw new Exception("Missing editor or equipment icon.");
         // Exercise the shared switch while the main editor is behind Equipment.
         // A theme change must preserve the inspector and any text the user typed.
         var firstField=inspector.Children[0];

@@ -50,8 +50,11 @@ internal sealed class PortableApp : Application
     {
         Styles.Add(new FluentTheme());
         UiTheme.Initialize();
+        using var icon=typeof(PortableApp).Assembly.GetManifestResourceStream("SolarEditor.Icon.png")
+            ??throw new InvalidOperationException("Missing application icon.");
         Styles.Add(new Style(s=>s.OfType<Window>()) {
-            Setters={new Setter(Window.BackgroundProperty,UiTheme.Surface),new Setter(Window.ForegroundProperty,UiTheme.Ink)}
+            Setters={new Setter(Window.BackgroundProperty,UiTheme.Surface),new Setter(Window.ForegroundProperty,UiTheme.Ink),
+                new Setter(Window.IconProperty,new WindowIcon(icon))}
         });
         Styles.Add(new Style(s=>s.OfType<Button>()) {
             Setters={new Setter(Button.PaddingProperty,new Thickness(9,5)),new Setter(Button.FontSizeProperty,13d)}

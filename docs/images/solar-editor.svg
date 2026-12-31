@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Solar Editor — Yellow sun</title>
+  <defs>
+    <linearGradient id="sun" x1=".36" y1="0" x2=".6" y2="1">
+      <stop stop-color="#FFF76A"/>
+      <stop offset=".32" stop-color="#FFE326"/>
+      <stop offset=".62" stop-color="#FFCA0E"/>
+      <stop offset=".89" stop-color="#FFAB0F"/>
+      <stop offset="1" stop-color="#FF961D"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="120" fill="url(#sun)"/>
+</svg>

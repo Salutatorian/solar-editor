@@ -2,4 +2,6 @@
 *.sh text eol=lf
 *.solar text eol=lf
 *.png binary
+*.ico binary
+*.icns binary
 *.gz binary

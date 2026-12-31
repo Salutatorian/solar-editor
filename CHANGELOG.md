@@ -2,6 +2,14 @@
 
 [Downloads](https://github.com/Salutatorian/solar-editor/releases/latest) · [Report a bug](https://github.com/Salutatorian/solar-editor/issues/new/choose) · [All commits](https://github.com/Salutatorian/solar-editor/commits/main)
 
+## 0.11.1 · Yellow sun
+
+[Release](https://github.com/Salutatorian/solar-editor/releases/tag/v0.11.1) · [Changes since 0.11.0](https://github.com/Salutatorian/solar-editor/compare/v0.11.0...v0.11.1)
+
+<img src="docs/images/solar-editor.png" alt="Round yellow sun fading to amber" width="64" height="64">
+
+Look for the yellow sun on the desktop app. Both Windows editions carry the icon inside the executable. The Mac app bundle includes it, and Linux uses it in the running app and supplies a PNG for launcher shortcuts. The workspace, project colors and save format stay the same.
+
 ## 0.11.0 · Will it last the night?
 
 [Release](https://github.com/Salutatorian/solar-editor/releases/tag/v0.11.0) · [Changes since 0.10.5](https://github.com/Salutatorian/solar-editor/compare/v0.10.5...v0.11.0)

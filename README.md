@@ -1,4 +1,4 @@
-# Solar Editor
+# <img src="docs/images/solar-editor.png" width="31" height="31" alt=""> Solar Editor
 
 Build a solar array one part at a time. Lay rails across a roof, line up the panels, then look underneath to connect the leads. Move the sun from morning to evening and see which panels fall into shade.
 
