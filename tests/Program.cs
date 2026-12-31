@@ -1643,6 +1643,10 @@ Section("Wireway access, terminals, routing and bends",()=>{
 });
 Section("Power simulation",EnergyTests.Run);
 Section("Power controls and data links",PowerInteractionTests.Run);
+Section("Configurable house panel and branch protection",HousePanelTests.Run);
+Section("Trace power and interrupted paths",PowerTraceTests.Run);
+Section("Daily shade, reference roof and panel losses",ShadeMapTests.Run);
+Section("Appliance schedules and 24-hour trials",DayTestTests.Run);
 Console.WriteLine($"{count} editor checks passed.");
 
 static void VerifyWirePhysics()

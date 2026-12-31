@@ -4,6 +4,10 @@ The [appliance catalog](Shared/Appliances.cs) adds eleven electrical loads and o
 
 To compare starting inputs, pause the clock, switch **Power variation** off and reset the AC remotes. To see the effect of changing a load, connect the Air King fan to a powered distribution box and switch it on. Its simulated demand is 85 W. Switching on the Mac mini as well increases the pair’s demand to 150 W. That pair would use 150 Wh in an uninterrupted simulated hour, before system losses.
 
+## Daily schedules
+
+Open **Equipment → Power → Schedules** to set one or more runs per appliance, including runs across midnight. Leave its power switch on. An AC that is outside its scheduled hours draws no power and its room drifts toward ambient. Open [Overnight practice](DAY-TEST.md) to compare two thermostat targets while charging an EV.
+
 ## Cooling, heating and workshop loads
 
 Open **Appliance practice**. Click a device name in **Power** to inspect it. Drag the plug from an appliance to a compatible outlet. The heater and both cooling units require direct outlets in the simulation. The heater and sander have two blades. The mini-split’s indoor head and outdoor unit move together, with one cord at the outdoor end. The heater and mini-split start with a six-foot cable limit when no custom cut length is set.

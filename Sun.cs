@@ -124,41 +124,137 @@ static class Solar
             WeatherTime=now.GetProperty("time").GetDateTime()};
     }
 
-    public static Dictionary<int,Power> Estimate(Project p)
+    public static Dictionary<int,Power> Estimate(Project p)=>Prepare(p).Estimate(p.Sun);
+    public static SceneSample Prepare(Project p,CancellationToken cancellation=default)=>new(p,cancellation);
+
+    // Capture the geometry once. The live meter and daily studies use the same
+    // DC calculation and the same twelve front-face rays at every time step.
+    public sealed class SceneSample
     {
-        var light=p.Sun.At();
-        var roofs=p.Roofs.SelectMany(r=>r.Faces()).ToList();
-        var cells=p.Units.Where(u=>!u.Empty).ToDictionary(u=>u,u=>u.Front(p.Surface(u)));
-        var obstacles=roofs.Where(f=>f.Roof.Style!=RoofStyle.Carport).Concat(cells.Values).ToList();
-        Dictionary<int,Power> result=[];
-        foreach(var (u,plane) in cells)
+        public readonly Face[] Roofs;
+        public readonly (Unit Unit,Face Plane)[] Panels;
+        readonly Shadows? shadows;
+
+        internal SceneSample(Project p,CancellationToken cancellation)
         {
-            float cos=Math.Max(0,Vector3.Dot(plane.N,light.Sun));
-            float exposure=0;
-            if(!light.Ideal && cos>0 && light.Sun.Y>0 && light.Dni>0)
-            {
-                int visible=0;
-                for(int i=0;i<3;i++)
-                for(int j=0;j<4;j++)
-                {
-                    var origin=plane.Point((i-1)*plane.W/3,(j-1.5f)*plane.H/4,.005f);
-                    bool blocked=false;
-                    foreach(var other in obstacles)
-                    {
-                        if(ReferenceEquals(other,plane)) continue;
-                        if(Vector3.Dot(other.Center-origin,light.Sun)<-(other.W+other.H)*.5f) continue;
-                        if(float.IsFinite(other.Hit(origin,light.Sun))) {blocked=true;break;}
-                    }
-                    if(!blocked)visible++;
-                }
-                exposure=visible/12f;
-            }
-            float tilt=Math.Clamp(plane.N.Y,-1,1);
-            float poa=light.Dni*cos*exposure+light.Dhi*(1+tilt)*.5f+.2f*light.Ghi*(1-tilt)*.5f;
-            float cellTemp=light.Temp+(u.Module.Noct-20)*poa/800;
-            float dc=u.Module.Watts*poa/1000*Math.Max(0,1+u.Module.Gamma*.01f*(cellTemp-25));
-            result[u.Id]=light.Ideal?new(u.Module.Watts,1000,1):new(dc,poa,exposure);
+            cancellation.ThrowIfCancellationRequested();
+            Roofs=p.Roofs.SelectMany(r=>r.Faces()).ToArray();
+            var surfaces=Roofs.ToDictionary(f=>(f.Roof.Id,f.Index));
+            Panels=p.Units.Where(u=>!u.Empty).Select(u=>(u,u.Front(surfaces[(u.RoofId,u.Side)]))).ToArray();
+            if(Panels.Length==0)return;
+            var obstacles=Roofs.Where(f=>f.Roof.Style!=RoofStyle.Carport).Concat(Panels.Select(p=>p.Plane)).ToArray();
+            shadows=new(obstacles,0,obstacles.Length,cancellation);
         }
-        return result;
+
+        public Dictionary<int,Power> Estimate(Sky sky,CancellationToken cancellation=default)
+        {
+            Dictionary<int,Power> result=new(Panels.Length);
+            Sample(sky.At(),result,null,cancellation);
+            return result;
+        }
+
+        // report(panel index, shaded watts, unobstructed watts). Avoid allocating
+        // a dictionary and two Power records per panel on every map sample.
+        public void Compare(Light light,Action<int,float,float> report,CancellationToken cancellation=default)=>
+            Sample(light,null,report,cancellation);
+
+        void Sample(Light light,Dictionary<int,Power>? result,Action<int,float,float>? report,CancellationToken cancellation)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            for(int index=0;index<Panels.Length;index++)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                var (u,plane)=Panels[index];
+                var m=u.Module;
+                if(light.Ideal)
+                {
+                    if(result!=null)result[u.Id]=new(m.Watts,1000,1);
+                    report?.Invoke(index,m.Watts,m.Watts);
+                    continue;
+                }
+                float cos=Math.Max(0,Vector3.Dot(plane.N,light.Sun));
+                bool direct=cos>0 && light.Sun.Y>0 && light.Dni>0;
+                float exposure=0;
+                if(direct)
+                {
+                    int visible=0;
+                    for(int i=0;i<3;i++)
+                    for(int j=0;j<4;j++)
+                    {
+                        var origin=plane.Point((i-1)*plane.W/3,(j-1.5f)*plane.H/4,.005f);
+                        if(!shadows!.Blocked(plane,origin,light.Sun))visible++;
+                    }
+                    exposure=visible/12f;
+                }
+                float tilt=Math.Clamp(plane.N.Y,-1,1);
+                float Irradiance(float visible)=>light.Dni*cos*visible+light.Dhi*(1+tilt)*.5f+.2f*light.Ghi*(1-tilt)*.5f;
+                float Dc(float poa)
+                {
+                    float cellTemp=light.Temp+(m.Noct-20)*poa/800;
+                    return m.Watts*poa/1000*Math.Max(0,1+m.Gamma*.01f*(cellTemp-25));
+                }
+                float poa=Irradiance(exposure),watts=Dc(poa);
+                if(result!=null)result[u.Id]=new(watts,poa,exposure);
+                report?.Invoke(index,watts,direct && exposure<1 ? Dc(Irradiance(1)) : watts);
+            }
+        }
+    }
+
+    // A small bounding-volume tree rejects groups of distant panels, leaving
+    // Face.Hit to decide the actual intersection (including concave cutouts).
+    sealed class Shadows
+    {
+        readonly Vector3 min,max;
+        readonly Shadows? left,right;
+        readonly Face[] faces;
+        readonly int start,end;
+        public Shadows(Face[] faces,int start,int end,CancellationToken cancellation)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            this.faces=faces;this.start=start;this.end=end;
+            min=new(float.PositiveInfinity);max=new(float.NegativeInfinity);
+            for(int i=start;i<end;i++)
+            {
+                var f=faces[i];
+                // Allow for Face.Contains edge tolerance, steep tapers and
+                // floating-point roundoff when the site is far from the origin.
+                var pad=new Vector3(.001f+.0001f*f.W/f.H)+Vector3.Abs(f.Center)*.000002f;
+                var half=(Vector3.Abs(f.U)*f.W+Vector3.Abs(f.V)*f.H)*.5f+pad;
+                min=Vector3.Min(min,f.Center-half);
+                max=Vector3.Max(max,f.Center+half);
+            }
+            if(end-start<=6)return;
+            var span=max-min;
+            int axis=span.X>=span.Y && span.X>=span.Z?0:span.Y>=span.Z?1:2;
+            Array.Sort(faces,start,end-start,Comparer<Face>.Create((a,b)=>a.Center[axis].CompareTo(b.Center[axis])));
+            int middle=(start+end)/2;
+            left=new(faces,start,middle,cancellation);
+            right=new(faces,middle,end,cancellation);
+        }
+
+        static bool Slab(float lo,float hi,float origin,float ray,ref float near,ref float far)
+        {
+            if(ray==0)return lo<=origin && origin<=hi;
+            float a=(lo-origin)/ray,b=(hi-origin)/ray;
+            near=Math.Max(near,Math.Min(a,b));
+            far=Math.Min(far,Math.Max(a,b));
+            return near<=far;
+        }
+        public bool Blocked(Face plane,Vector3 origin,Vector3 ray)
+        {
+            float near=0,far=float.PositiveInfinity;
+            if(!Slab(min.Y,max.Y,origin.Y,ray.Y,ref near,ref far) ||
+               !Slab(min.X,max.X,origin.X,ray.X,ref near,ref far) ||
+               !Slab(min.Z,max.Z,origin.Z,ray.Z,ref near,ref far))return false;
+            if(left!=null)return left.Blocked(plane,origin,ray) || right!.Blocked(plane,origin,ray);
+            for(int i=start;i<end;i++)
+            {
+                var other=faces[i];
+                if(ReferenceEquals(other,plane))continue;
+                if(Vector3.Dot(other.Center-origin,ray)<-(other.W+other.H)*.5f)continue;
+                if(float.IsFinite(other.Hit(origin,ray)))return true;
+            }
+            return false;
+        }
     }
 }

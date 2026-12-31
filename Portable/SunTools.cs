@@ -111,6 +111,7 @@ internal sealed partial class PortableWindow
         INote($"{stats.ConnectedCount} connected   ·   {stats.Unconnected.Count} unconnected");
         ITitle($"{stats.AvailableDcWatts:0.#} W available DC");
         INote($"{stats.RatedWatts:0.#} W total nameplate\nPanel estimates before string and inverter losses. Delivered power is not simulated.");
+        IAdd(IButton("Shade map",()=>ShadeMapWindow.Open(this,()=>project)));
         IRow(IButton("Edit wiring",()=>Switch(Tool.Wiring)),IButton("Sun settings",()=>Switch(Tool.Sun)));
         void Breakdown(IReadOnlyList<Unit> panels)
         {

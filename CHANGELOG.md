@@ -2,6 +2,58 @@
 
 [Downloads](https://github.com/Salutatorian/solar-editor/releases/latest) · [Report a bug](https://github.com/Salutatorian/solar-editor/issues/new/choose) · [All commits](https://github.com/Salutatorian/solar-editor/commits/main)
 
+## 0.11.0 · Will it last the night?
+
+[Release](https://github.com/Salutatorian/solar-editor/releases/tag/v0.11.0) · [Changes since 0.10.5](https://github.com/Salutatorian/solar-editor/compare/v0.10.5...v0.11.0)
+
+Open **Overnight practice → Equipment → Power → Run 24 hours**. In the fresh example a battery bank runs dry before sunrise. Compare an extra pack, two more panels, a warmer room or an earlier EV start to find out which ones avoid the outage.
+
+### Added
+
+- [Run 24 hours](DAY-TEST.md) shows two designs under the same sunlight. Drag the chart or jump to sunrise and the first supply gap. Inspect AC demand, delivered power, room temperature, accepted solar and battery energy.
+- **What-if comparisons** try extra battery capacity, a longer series string, a different thermostat target or a change in appliance hours. Closing the preview leaves the original design and playback time intact.
+- **Schedules** support multiple daily periods, overnight runs, accelerated playback, undo and saved projects.
+- [Daily shade map](SHADE-MAP.md) shows panel losses in Wh and percent. Pin a result, move a panel and refresh to compare. Try the shaded example without disturbing your project.
+- [House panel practice](HOUSE-PANEL.md) adds a 30-space cabinet with an opening door, removable trim, a circuit directory, switchable breakers and separate wall outlets.
+- [Trace power](TRACE-POWER.md) highlights the route from a device and marks the first interruption. The trace follows edits and clock changes.
+
+### Changed
+
+- Daily studies reuse the roof geometry when checking shade. The live meter and studies share the panel calculations.
+- An overload on a configurable house circuit trips that branch. Other circuits can stay powered. In the example, switching the kettle on with the heater trips the Break room while the Office keeps running.
+- Both new examples ship on every desktop platform. The previous 15 examples still open. Only projects using schedules or the new panel and outlets move to version 3 of the `.solar` format. Use Solar Editor 0.11.0 or later to open those files.
+
+<details>
+<summary>Compare the battery bank, room temperatures and schedules</summary>
+
+![A battery bank running dry before sunrise compared with one extra battery](docs/images/day-test.png)
+
+![A mini-split at 68°F and 74°F](docs/images/day-ac.png)
+
+![Schedules for an EV and two rooms](docs/images/schedules.png)
+
+</details>
+
+<details>
+<summary>Inspect the new house panel and trace a tripped circuit</summary>
+
+![Circuit directory, main switch, breakers and unoccupied spaces](docs/images/house-panel.png)
+
+![Interior view with simulated bus bars and feed points](docs/images/house-interior.png)
+
+![Tracing an unpowered heater through a wall plate to its tripped branch](docs/images/trace-trip.png)
+
+</details>
+
+<details>
+<summary>See the hourly shade map</summary>
+
+![Panel-level shade loss and hourly DC energy on the East wing example](docs/images/shade-map.png)
+
+</details>
+
+The energy balance, branch trips and hardware interiors are simulations. See the linked guides for assumptions and limits.
+
 ## 0.10.5 · Live room temperatures
 
 [Release](https://github.com/Salutatorian/solar-editor/releases/tag/v0.10.5) · [Changes since 0.10.4](https://github.com/Salutatorian/solar-editor/compare/v0.10.4...v0.10.5)

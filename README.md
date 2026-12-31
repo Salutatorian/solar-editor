@@ -31,6 +31,19 @@ The smaller [Windows Light ZIP](https://github.com/Salutatorian/solar-editor/rel
 
 Left-drag empty space to pan, right-drag to orbit, and scroll or drag the middle button vertically to zoom. Delete or Backspace removes a selection. Use Ctrl+Z to undo, or Command+Z on Mac.
 
+## Will it last the night?
+
+Open **Overnight practice** from the examples and choose **Equipment → Power → Run 24 hours**. Compare the existing design with an extra battery. Click **Sunrise** to see how much charge remains or **First gap** to find out when a load lost power. Then try extending the solar string by two panels, or compare the mini-split at **68°F** and **74°F**.
+
+![Battery charge and a simulated supply interruption before sunrise](docs/images/day-test.png)
+
+- [Set daily schedules and compare upgrades](DAY-TEST.md). Move EV charging into daylight and run the same day again.
+- [Map shade loss](SHADE-MAP.md). Open **Stats → Shade map** and pin the result before moving a panel.
+- [Build a house panel](HOUSE-PANEL.md). Name circuits, add breakers and link separate wall outlets in **Equipment → House & RV**.
+- [Trace power](TRACE-POWER.md). In **House panel practice**, turn on the kettle with the heater running, then click the heater to find the tripped circuit.
+
+The previous 15 examples still work. Projects with schedules, a configurable panel or separate wall plates require Solar Editor 0.11.0 or later.
+
 ## Equipment board
 
 Open **Appliance practice** to run a mini-split, window AC, heater and finishing sander from one simulated solar system. On Mac or Linux, click **Equipment** after opening the example. In **Power**, select **Heater** and switch to low heat. Watch the AC demand fall and check whether the batteries are still discharging. Select **Mini-split** or **Window AC** to open its [remote](APPLIANCES.md#ac-remotes), change the temperature or fan speed, and watch the live watts. Set **68°F** and select **60×** to [watch the room cool](APPLIANCES.md#try-a-cooling-cycle). Switch the unit off to watch it warm up again.

@@ -9,6 +9,7 @@ partial class Scene
     public static Vector3 TerminalPoint(DeviceSpec spec,Vector3 center,int index)=>
         spec.Style=="dhm1b"?DihoolTerminal(spec,center,index):
         spec.Style=="pv-box"?CombinerTerminal(spec,center,index):
+        HousePanel.IsHouse(spec)?HousePanel.Terminal(spec,center,index):
         PlugFit.Service(spec)?ServiceTerminal(spec,center,index):
         spec.Style is "appliance" or "extension"?ApplianceTerminal(spec,center,index):
         spec.Id is "inv-eg4-12kpv" or "inv-eg4-18kpv"?EgPvTerminal(spec,center,index):
@@ -107,6 +108,7 @@ partial class Scene
     {
         if(spec.Style=="dhm1b"){DrawDihool(spec,center,open,selected,switchedOn,connected,mask);return;}
         if(spec.Style=="pv-box"){DrawCombiner(spec,center,open,selected,switchedOn,connected,lid);return;}
+        if(HousePanel.IsHouse(spec)){DrawHouse(new(0,spec.Id,center.X,center.Y,open,switchedOn),selected,lid,null,center);return;}
         if(PlugFit.Service(spec)){DrawService(spec,center,open,selected,switchedOn,mask,occupiedOutlets,lid);return;}
         if(spec.Kind==DeviceKind.BatteryRack){DrawRack(center-Vector3.UnitZ*(spec.DepthMm*.0005f),spec.Id[^1]-'0');return;}
         if(spec.Style is "appliance" or "extension"){DrawAppliance(spec,center,open,selected,switchedOn,mask:mask);return;}

@@ -35,7 +35,9 @@ For a handled enclosure, open **Combiners & feeds** and search for **Portable di
 
 ## Saving and limits
 
-**Apply** or closing the edited board returns changes to the main project as one undo step. **Discard** cancels them. Use **Save As** to keep the original file. Projects with equipment use version 2 of the JSON-based `.solar` format and need Solar Editor 0.9 or later. Projects without equipment retain version 1.
+**Apply** or closing the edited board returns changes to the main project as one undo step. **Discard** cancels them. Use **Save As** to keep the original file.
+
+The JSON-based `.solar` file uses the earliest format that keeps the board intact. Projects without equipment use version 1 and ordinary equipment projects use version 2. Adding [appliance schedules](DAY-TEST.md) or a [configurable house panel or wall plate](HOUSE-PANEL.md) uses version 3, which requires Solar Editor 0.11.0 or later. This prevents an older editor from silently dropping a schedule on save. The [power trace](TRACE-POWER.md), day comparisons and shade-map pins stay in the current window.
 
 This is a visual sandbox. It checks basic matching, occupied ports, some terminal roles, simulated cable length, channel space and case clearances. The Power tab estimates off-grid energy and responds to switches on supported models. It omits breaker trip curves, ampacity, regulatory fill, insulation classes, exact bending limits and full wire-to-wire contact. No rating or installation decision follows from a successful connection.
 

@@ -11,7 +11,7 @@ readonly record struct CableEntry(int Port,Vector3 Center,float Bore,float Offse
     public static CableEntry[] For(DeviceSpec s)=>cache.GetOrAdd(s,Create);
     static CableEntry[] Create(DeviceSpec s)
     {
-        if(s.Ports.Length==0 || s.Style is "micro" or "pv-box" or "metered-box" ||
+        if(s.Ports.Length==0 || s.Style is "micro" or "pv-box" or "metered-box" or "wall-outlet" ||
             s.Kind is not (DeviceKind.Feed or DeviceKind.Inverter))return [];
         float w=.001f*s.WidthMm,h=.001f*s.HeightMm,d=.001f*s.DepthMm;
         // Several independent conductors enter one circular gland. Both the

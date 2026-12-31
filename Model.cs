@@ -285,7 +285,7 @@ partial class Project
     public string? Validate(LegacyMounts? existing=null,bool loading=false)
     {
         if (Equipment?.Issue() is string boardIssue)return boardIssue;
-        if (Version!=(Equipment==null?1:2) || string.IsNullOrWhiteSpace(Name) || !Enum.IsDefined(Sun.Mode) ||
+        if (Version!=RequiredVersion() || string.IsNullOrWhiteSpace(Name) || !Enum.IsDefined(Sun.Mode) ||
             Camera.Distance is <.25f or >5000 || Math.Abs(Camera.Elevation)>89.99f)
             return "Unsupported project settings.";
         if (Roofs.Select(r=>r.Id).Distinct().Count()!=Roofs.Count || Units.Select(u=>u.Id).Distinct().Count()!=Units.Count)

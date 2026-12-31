@@ -10,7 +10,8 @@ readonly record struct AirReadout(BoardPart Device,EnergyReading? Meter)
     public static string Degrees(double f)=>$"{f:0.#}°F / {(f-32)*5/9:0.#}°C";
     public string Temperature=>$"{TemperatureF:0.00}°F / {(TemperatureF-32)*5/9:0.00}°C";
     public string Target=>Settings.Mode==AirMode.Fan?"Fan only":$"Target {Degrees(Settings.TargetF)}";
-    public string Status=>!Device.On?"Off":Meter?.Powered.Contains(Device.Id)!=true?"No supply":
+    public string Status=>!Device.On?"Off":Meter?.TimerOff.Contains(Device.Id)==true?"Scheduled off":
+        Meter?.Powered.Contains(Device.Id)!=true?"No supply":
         Settings.Mode==AirMode.Fan?"Fan only":
         Room.Running?(Settings.Mode==AirMode.Heat?"Heating":"Cooling"):
         Math.Abs(TemperatureF-Settings.TargetF)<1?"At target":"Compressor idle";
@@ -71,6 +72,8 @@ sealed partial class BoardSession
             {
                 var spec=p.Spec;
                 float reach=Math.Max((Math.Abs(p.X)+spec.WidthMm*.0005f)/aspect,Math.Abs(p.Y)+spec.HeightMm*.0005f);
+                if(HousePanel.IsPanel(p) && p.Open && !p.Interior)
+                    reach=Math.Max(reach,Math.Abs(p.X-.416f)/aspect);
                 distance=Math.Max(distance,spec.DepthMm*.001f+reach*3.65f);
             }
             foreach(var wire in Board.Wires)foreach(var v in Board.Path(wire))
@@ -91,15 +94,21 @@ sealed partial class BoardSession
             x-=.137f;distance=Math.Max(distance,1.92f*.78f/aspect+.17f);
         }
         if(item is {Open:true,Model:"rv-service"})distance*=1.23f;
+        if(item is {Open:true,Interior:false,Model:HousePanel.Id}){
+            x-=.113f;distance=Math.Max(distance,1.94f*.626f/aspect+.06f);
+        }
         Camera=new(0,0,distance,x,item?.Y??0,item?.Spec.DepthMm*.001f??0);
     }
     public void Select(int id)
     {
+        if(id!=Selection)HouseSlot=1;
         Selection=id;Wire=-1;Message="";
         if(id>0){
             var spec=Board.Part(id).Spec;
             Message=spec.Model+"   ·   "+(spec.Style switch {
                 "dhm1b"=>"Click the handle to switch both poles.",
+                HousePanel.Id=>"Click a space to edit its circuit. Click a handle to switch it.",
+                "wall-outlet"=>"Drag a plug from an appliance. Drag the edge of the plate to move it.",
                 "appliance" or "extension"=>"Drag the plug to an outlet. Double-click to show or hide the plug.",
                 _=>"Double-click to open or close."});
         }
@@ -130,15 +139,23 @@ sealed partial class BoardSession
         else if(Selected!=null)Commit(Board.Remove(Selection));
         Select(0);
     }
-    public bool Add(DeviceSpec spec,int layout=0,int start=0,Vector2? target=null)
+    public bool Add(DeviceSpec spec,int layout=0,int start=0,Vector2? target=null,int panelId=0,int circuitSlot=0)
     {
         var m=Board.Mount;
-        var test=new BoardPart(Next(Board.Parts.Select(d=>d.Id)),spec.Id,0,0,spec.Style is "wireway" or "appliance" or "extension" or "dhm1b" or "pv-box",false,layout,start);
+        var test=new BoardPart(Next(Board.Parts.Select(d=>d.Id)),spec.Id,0,0,
+            spec.Style is "wireway" or "appliance" or "extension" or "dhm1b" or "pv-box" or "wall-outlet" or HousePanel.Id,
+            false,layout,start){PanelId=panelId,CircuitSlot=circuitSlot};
         float x0=(-m.Width+spec.WidthMm*.001f)*.5f,y0=(m.Height-spec.HeightMm*.001f)*.5f;
         IEnumerable<Vector2> Spots()
         {
             if(target is Vector2 t){yield return t;yield break;}
             if(Board.Parts.Length==0)yield return new(0,0);
+            if(panelId!=0)
+            {
+                var panel=Board.Part(panelId);
+                for(int n=0;n<5;n++)
+                    yield return new(panel.X+(panel.Spec.WidthMm+spec.WidthMm)*.0005f+.075f,panel.Y+.255f-.154f*n);
+            }
             if(BatteryBays.Eligible(test))foreach(var enclosure in Board.Parts.Where(p=>p.Spec.Kind==DeviceKind.BatteryRack))
                 for(int n=1;n<=BatteryBays.Count(enclosure);n++)
                     yield return new(enclosure.X,BatteryBays.At(test,enclosure,n).Y);
@@ -252,11 +269,12 @@ sealed partial class BoardSession
     {
         foreach(var device in Visible.Parts)
         {
-            if(!device.Open && !PlugFit.Hinged(device.Spec) && device.Spec.Style is not ("pv-box" or "dhm1b"))continue;
+            if(HousePanel.IsPanel(device) && !device.Interior)continue;
+            if(!device.Open && !PlugFit.Hinged(device.Spec) && device.Spec.Style is not ("pv-box" or "dhm1b" or "wall-outlet"))continue;
             foreach(string pin in device.Spec.Ports)
             {
                 var tip=new Jack(device.Id,pin);
-                if(device.Open || device.Spec.Style is "pv-box" or "dhm1b" || pin.StartsWith("OUTLET ") && Visible.At(tip)!=null)
+                if(device.Open || device.Spec.Style is "pv-box" or "dhm1b" or "wall-outlet" || pin.StartsWith("OUTLET ") && Visible.At(tip)!=null)
                     yield return(tip,Projected(device.Pin(pin)));
             }
         }
@@ -267,6 +285,18 @@ sealed partial class BoardSession
         foreach(var (port,p) in Pins())
         {
             float d=Vector2.Distance(at,p);
+            // Keep a plate draggable even when its whole width projects to
+            // less than the normal 22 px plug target. Approaching with a cord
+            // still gets the full snap radius.
+            if(d<best && !Routing && port.Name.StartsWith("OUTLET "))
+            {
+                var part=Visible.Part(port.Device);
+                if(HousePanel.IsOutlet(part))
+                {
+                    var pos=part.Pin(port.Name);
+                    if(Vector3.Distance(pos,PointAt(at,pos.Z))>(part.Model==HousePanel.Large?.035f:.018f))continue;
+                }
+            }
             if(d<best){best=d;found=port;}
         }
         return found;
@@ -293,6 +323,11 @@ sealed partial class BoardSession
         foreach(var d in Visible.Parts)
         {
             var spec=d.Spec;
+            if(HousePanel.IsPanel(d) && d.Open && !d.Interior)
+            {
+                var door=HousePanel.DoorHit(d,eye,direction);
+                if(door<best){best=door;id=d.Id;}
+            }
             float near=0,far=best;
             bool Slice(float delta,float rate,float extent)
             {
@@ -317,6 +352,7 @@ sealed partial class BoardSession
         if(control==null && socket is Jack pin)
         {
             var part=Visible.Part(pin.Device);
+            if(HousePanel.IsOutlet(part))return PlugFit.Label(part,pin.Name)+"\n"+OutletHint(part);
             if(pin.Name.StartsWith("OUTLET ") && !Active && Visible.At(pin)==null)
                 return PlugFit.Label(part,pin.Name)+"  ·  Drag a plug here from an appliance";
             return part.Spec.Kind==DeviceKind.Breaker || part.Model is "load" or "ac-load"
@@ -326,6 +362,7 @@ sealed partial class BoardSession
         if(control is Control c)
         {
             var d=Visible.Part(c.Device);
+            if(HousePanel.IsPanel(d))return c.Name;
             if(c.Air is AirAction change)
             {
                 var settings=AirControl.For(d);
@@ -347,6 +384,8 @@ sealed partial class BoardSession
         int id=CaseAt(at);
         if(id==0)return null;
         var device=Visible.Part(id);
+        if(HousePanel.IsOutlet(device))return OutletHint(device);
+        if(HousePanel.IsPanel(device))return $"#{id}  {device.HoverName()}  ·  "+(device.On?"Main on":"Main off");
         if(AirControl.Supports(device))return $"{device.HoverName()}\n{new AirReadout(device,Meter).Summary}";
         if(device.Spec.Kind==DeviceKind.Appliance)return $"{device.HoverName()}  ·  {Meter?.DeviceW.GetValueOrDefault(device.Id)??0:0} W";
         return device.Spec.Kind==DeviceKind.Breaker || device.Model is "load" or "ac-load" || PlugFit.Hinged(device.Spec) || device.Spec.Style is "portable-box" or "pv-box"
@@ -420,7 +459,9 @@ sealed partial class BoardSession
             action=ActionKind.Connect;
             return;
         }
-        var hit=pressed!=null?default:CableAt(at);index=pressed!=null?-1:hit.Wire;
+        var under=pressed?.Device??CaseAt(at);
+        bool grab=pressed!=null || under!=0 && HousePanel.IsOutlet(Board.Part(under));
+        var hit=grab?default:CableAt(at);index=grab?-1:hit.Wire;
         if(index>=0)
         {
             draft=Board.Wires[index];depth=Math.Min(MaxDepth,hit.World.Z);
@@ -435,7 +476,7 @@ sealed partial class BoardSession
             }
             action=ActionKind.Bend;return;
         }
-        item=pressed?.Device??CaseAt(at);action=item==0?ActionKind.Pan:ActionKind.Move;
+        item=under;action=item==0?ActionKind.Pan:ActionKind.Move;
         if(item!=0)
         {
             var part=Board.Part(item);depth=part.Spec.DepthMm*.001f;

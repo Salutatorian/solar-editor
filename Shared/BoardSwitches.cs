@@ -8,11 +8,11 @@ sealed partial class BoardSession
     public int Lifting { get;private set; }
     public static bool IsHybrid(BoardPart p)=>p.Model is "inv-eg4-6000xp" or "inv-eg4-12kpv" or "inv-eg4-18kpv";
     public static bool HasSwitch(BoardPart p)=>p.Spec.Kind is DeviceKind.Inverter or DeviceKind.Battery or DeviceKind.Breaker ||
-        PlugFit.Hinged(p.Spec) || p.Spec.Style is "portable-box" or "appliance" or "pv-box" || p.Model is "load" or "ac-load" or "appliance";
+        PlugFit.Hinged(p.Spec) || HousePanel.IsPanel(p) || p.Spec.Style is "portable-box" or "appliance" or "pv-box" || p.Model is "load" or "ac-load" or "appliance";
 
     // Locations follow the actual face coordinates. A click operates the control.
     // A drag on the same spot still moves the enclosure.
-    public record struct Control(int Device,int Bit,string Name,Vector3 At,float Radius,AirAction? Air=null);
+    public record struct Control(int Device,int Bit,string Name,Vector3 At,float Radius,AirAction? Air=null,int EditSpace=0);
     public static IEnumerable<Control> Controls(BoardPart p)
     {
         var spec=p.Spec;
@@ -22,6 +22,15 @@ sealed partial class BoardSession
         Control Mm(int bit,string name,float x,float y,float z,float r)=>
             new(p.Id,bit,name,new Vector3(p.X+x*.001f,p.Y+y*.001f,z*.001f),r);
         string[] keyNames=["Home","Previous page","Next page","Enter"];
+        if(HousePanel.IsPanel(p))
+        {
+            if(!p.Interior)yield return new(p.Id,-7,p.Open?"Close panel door":"Open panel door",HousePanel.Latch(p),.021f);
+            if(!p.Open)yield break;
+            yield return new(p.Id,-1,"Main · 100 A  ·  "+(p.On?"On":"Off"),HousePanel.Switch(p,0),.018f);
+            foreach(var c in p.Circuits??[])
+                yield return new(p.Id,c.Slot-1,c.Label,HousePanel.Switch(p,c.Slot),.011f);
+            yield break;
+        }
         if(spec.Style=="eg4ll")
         {
             yield return Key(-1,"Battery power",-.296f,.239f,.416f,.011f);
@@ -115,6 +124,7 @@ sealed partial class BoardSession
         if(id==0 && Visible.Parts.FirstOrDefault(p=>IsHybrid(p) && Controls(p).Any(k=>k.Bit==2 && Vector2.Distance(at,Projected(k.At))<11)) is BoardPart xp)id=xp.Id;
         if(id==0)return null;
         var part=Visible.Part(id);
+        if(HousePanel.IsPanel(part))return HouseControlAt(part,at);
         if(part.Model==WindowAir.Id)return WindowKeyAt(part,at);
         Control? best=null;float near=float.PositiveInfinity;
         foreach(var key in Controls(part))
@@ -128,6 +138,11 @@ sealed partial class BoardSession
     }
     void Press(Control key)
     {
+        if(key.EditSpace>0)
+        {
+            SelectHouseSlot(key.Device,key.EditSpace);
+            return;
+        }
         if(key.Air is AirAction change)
         {
             if(WindowPowered(Board.Part(key.Device)))

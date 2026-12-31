@@ -47,6 +47,7 @@ partial class Studio
         Metric("Total rated power", Watts(stats.RatedWatts));
         Metric("Available panel DC", Watts(stats.AvailableDcWatts));
         Hint("Available DC sums individual panel estimates before string and inverter losses.");
+        Add(Btn("Shade map", () => ShadeMapWindow.Open(this, () => project)));
         Add(Btn("Edit wiring", () => Switch(Tool.Wiring)));
         if (stats.StringCount == 0) Hint("Connect two panels to create a series string.");
 

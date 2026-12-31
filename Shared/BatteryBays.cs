@@ -39,6 +39,7 @@ sealed partial class BoardSession
     public bool Toggle(int id,int bit)
     {
         var part=Board.Part(id);
+        if(HousePanel.IsPanel(part) && bit>=0)return ToggleCircuit(id,bit+1);
         var next=part.Spec.Style=="dhm1b" && part.OffMask==1?part with {On=false,OffMask=0}:
             bit<0?part with {On=!part.On}:part with {OffMask=part.OffMask^(1<<bit)};
         if(!Commit(Board.Replace(next)))return false;

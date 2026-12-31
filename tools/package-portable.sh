@@ -40,6 +40,7 @@ fi
 mkdir -p "$bin" "$resources"
 install -m 755 "$stage/publish/SolarEditor" "$bin/SolarEditor"
 cp -R Examples docs "$resources/"
+cp DAY-TEST.md HOUSE-PANEL.md TRACE-POWER.md SHADE-MAP.md "$resources/"
 cp README.md CHANGELOG.md WINDOWS.md CONTRIBUTING.md REFERENCES.md MOUNT-FIT.md ROOF-REFERENCES.md COVERINGS.md CLAMPS.md EQUIPMENT.md INVERTERS.md STORAGE.md POWER.md RACKS.md APPLIANCES.md NOTICE.txt LICENSE Portable/THIRD-PARTY.txt "$resources/"
 
 if [[ $rid == linux-x64 ]]; then

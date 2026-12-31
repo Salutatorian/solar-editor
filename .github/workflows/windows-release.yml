@@ -47,6 +47,7 @@ jobs:
             $zip = if ($flavor -eq 'light') { 'SolarEditor-Light.zip' } else { 'SolarEditor-Windows.zip' }
             Copy-Item -LiteralPath $binary -Destination (Join-Path dist $name)
             Copy-Item -LiteralPath README.md,CHANGELOG.md,WINDOWS.md,CONTRIBUTING.md,REFERENCES.md,MOUNT-FIT.md,ROOF-REFERENCES.md,COVERINGS.md,CLAMPS.md,EQUIPMENT.md,INVERTERS.md,STORAGE.md,POWER.md,RACKS.md,APPLIANCES.md,NOTICE.txt,LICENSE -Destination $folder
+            Copy-Item -LiteralPath DAY-TEST.md,HOUSE-PANEL.md,TRACE-POWER.md,SHADE-MAP.md -Destination $folder
             Copy-Item -LiteralPath Catalog,Examples,docs -Destination $folder -Recurse
             Compress-Archive -Path "$folder/*" -DestinationPath (Join-Path dist $zip)
           }

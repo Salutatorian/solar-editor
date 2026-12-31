@@ -4,6 +4,12 @@ Open **Power practice.solar** for an EG4 18kPV or **Hybrid practice.solar** for 
 
 ![Solar power, three EG4 LL batteries and four simulated loads](docs/images/power.png)
 
+## Try a full day
+
+Choose **Equipment → Power → Run 24 hours**. [Overnight practice](DAY-TEST.md) shows a shortfall before sunrise, compares stored energy and lets you change the timing of EV demand. A [shade map](SHADE-MAP.md) estimates how much panel DC the roof loses before the inverter and battery limits apply.
+
+For a board with individually named circuits, open [House panel practice](HOUSE-PANEL.md). Select an appliance and use [Trace power](TRACE-POWER.md) to see its supply path and any interruption.
+
 ## Appliance practice
 
 This example has four connected loads. Pause the clock, turn variation off in **Power**, and reset both AC remotes. Check for an initial 3,052 W. Click **Heater**, then switch to low heat. The total should fall to 2,302 W. Turn the heater off and it falls to 1,552 W. Turn variation back on and advance the clock to see the effect of cooling cycles and changing tool demand on battery energy. See the [appliance guide](APPLIANCES.md) for inputs and assumptions.

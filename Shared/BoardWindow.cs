@@ -78,7 +78,7 @@ sealed partial class BoardWindow:Window
         foreach(var kind in Enum.GetValues<DeviceKind>())
             Top(CategoryName(kind),()=>{serviceOnly=false;powerPage=false;library=kind;search="";boardPage=false;Refresh(false);});
         Top("Wireways",()=>{
-            powerPage=false;session.Select(0);library=null;boardPage=false;refreshAir=null;airClock=null;pane.Children.Clear();
+            powerPage=false;session.Select(0);library=null;boardPage=false;refreshAir=null;refreshHouse=null;airClock=null;pane.Children.Clear();
 #if WINDOWS
             scroll.ScrollToTop();
 #else
@@ -130,7 +130,7 @@ sealed partial class BoardWindow:Window
             Queue();
         };
         if(Board.Parts.Length==0)library=DeviceKind.Inverter;
-        else if((Board.Parts.FirstOrDefault(p=>p.Spec.Style=="metered-box") ??
+        else if((Board.Parts.FirstOrDefault(HousePanel.IsPanel) ?? Board.Parts.FirstOrDefault(p=>p.Spec.Style=="metered-box") ??
                  Board.Parts.FirstOrDefault(p=>p.Model=="inv-eg4-6000xp")) is BoardPart first)session.Select(first.Id);
         powerPage=Board.Energy!=null;
         if(powerPage)session.Select(0);
@@ -149,7 +149,7 @@ sealed partial class BoardWindow:Window
     void Refresh(bool geometry=true)
     {
         if(geometry)cached=null;
-        meterRows.Clear();devicePower=null;refreshAir=null;airClock=null;
+        meterRows.Clear();devicePower=null;refreshAir=null;refreshHouse=null;airClock=null;
         example.IsEnabled=Board.Parts.Length==0;
         pane.Children.Clear();
 #if WINDOWS
@@ -159,6 +159,7 @@ sealed partial class BoardWindow:Window
 #endif
         ReadPower();
         keepScroll=false;
+        TraceControls();
         if(powerPage)PowerPane();
         else if(boardPage)BoardSettings();
         else if(library.HasValue)Library(library.Value);
@@ -246,16 +247,20 @@ sealed partial class BoardWindow:Window
     void Library(DeviceKind kind)
     {
         Heading(serviceOnly?"House & RV panels":CategoryName(kind));
-        if(serviceOnly)Note("Split-phase simulation. Outlets 1 and 2 take household plugs, 3 accepts a TT-30 plug and 4 takes the Level 2 charger.");
+        if(serviceOnly)Note("Build a 30-space house panel and link wall outlets to its circuits. The home sidecar and RV box have four fixed outlets each.");
+        if(serviceOnly && Board.Parts.Length==0)ButtonRow("Try House panel practice",OpenHousePractice);
         var query=Entry("Search",search);
         var results=Caption("");
         pane.Children.Add(results);
-        var list=new ListBox{Height=185,FontSize=12.5,Margin=new Thickness(1)};
+        var list=new ListBox{Height=serviceOnly?226:185,FontSize=12.5,Margin=new Thickness(1)};
         pane.Children.Add(list);
         int cut=pane.Children.Count;
         DeviceSpec[] matches=[];
         void SelectModel()
         {
+            // Avalonia can deliver a queued selection or text change from the
+            // previous category after we have already rebuilt the inspector.
+            if(!pane.Children.Contains(list))return;
             while(pane.Children.Count>cut)pane.Children.RemoveAt(cut);
             if(list.SelectedIndex<0 || list.SelectedIndex>=matches.Length)return;
             var model=matches[list.SelectedIndex];
@@ -268,7 +273,7 @@ sealed partial class BoardWindow:Window
             if(model.Id=="string")feed=FeedChoice(0);
             ButtonRow("Add to board",()=>{
                 int start=feed!=null && feed.SelectedIndex>0?session.Strings[feed.SelectedIndex-1].Start:0;
-                if(session.Add(model,Math.Max(0,template?.SelectedIndex??0),start)){session.Fit();Inspect();}
+                if(session.Add(model,Math.Max(0,template?.SelectedIndex??0),start)){session.Fit(model.Id==HousePanel.Id);Inspect();}
                 else Say();
             });
             Description(model);
@@ -276,9 +281,10 @@ sealed partial class BoardWindow:Window
         list.SelectionChanged+=(_,_)=>SelectModel();
         void Filter()
         {
+            if(!pane.Children.Contains(list))return;
             search=query.Text?.Trim()??"";
             var words=search.Split(' ',StringSplitOptions.RemoveEmptyEntries);
-            matches=EquipmentCatalog.All.Where(m=>m.Kind==kind && m.Id is not ("combiner-4" or "combiner-6") && (!serviceOnly || PlugFit.Service(m)) && words.All(term=>
+            matches=EquipmentCatalog.All.Where(m=>m.Kind==kind && m.Id is not ("combiner-4" or "combiner-6") && (!serviceOnly || PlugFit.Service(m) || HousePanel.IsHouse(m)) && words.All(term=>
                 (m.Brand+" "+m.Model+" "+m.Specs).Contains(term,StringComparison.OrdinalIgnoreCase))).ToArray();
             results.Text=$"{matches.Length:N0} matches";
             list.ItemsSource=matches.Select(d=>d.Brand+"   "+d.Model).ToArray();
@@ -286,7 +292,7 @@ sealed partial class BoardWindow:Window
             SelectModel();
         }
         query.TextChanged+=(_,_)=>Filter();Filter();
-        if(Board.Parts.Length==0)Note("Use EG4 practice for a board with seven movable parts. The cables are yours to add.");
+        if(!serviceOnly && Board.Parts.Length==0)Note("Use EG4 practice for a board with seven movable parts. The cables are yours to add.");
     }
     ComboBox FeedChoice(int start)
     {
@@ -326,7 +332,8 @@ sealed partial class BoardWindow:Window
         void Update(BoardPart value){session.Commit(Board.Replace(value));Refresh();}
         if(spec.Kind!=DeviceKind.BatteryRack){
             bool cord=spec.Kind==DeviceKind.Appliance;
-            if(spec.Style=="dhm1b")ButtonRow("Focus",()=>{session.Fit(true);Queue();});
+            if(spec.Style is "dhm1b" or "wall-outlet")ButtonRow("Focus",()=>{session.Fit(true);Queue();});
+            else if(HousePanel.IsPanel(part))HouseCover(part);
             else Pair(cord?(part.Open?"Hide plug":"Show plug"):part.Open?"Close cover":"Open cover",()=>ToggleCover(part),"Focus",()=>{session.Fit(true);Queue();});
         }
         else ButtonRow("Focus",()=>{session.Fit(true);Queue();});
@@ -357,7 +364,8 @@ sealed partial class BoardWindow:Window
             foreach(var (wire,i) in Board.Wires.Select((w,i)=>(w,i)).Where(k=>Math.Abs(k.w.Way)==part.Id))
                 ButtonRow($"Cable {i+1}  ·  {wire.From.Name}",()=>{session.SelectWire(i);Inspect();});
         }
-        else if((part.Open || spec.Style is "dhm1b" or "pv-box") && spec.Kind!=DeviceKind.BatteryRack)
+        else if((part.Open || spec.Style is "dhm1b" or "pv-box" or "wall-outlet") &&
+            (!HousePanel.IsPanel(part) || part.Interior) && spec.Kind!=DeviceKind.BatteryRack)
         {
             Heading("Terminals");
             foreach(string name in spec.Ports)

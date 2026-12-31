@@ -45,6 +45,7 @@ sealed partial class BoardWindow
         var appliances=Project.Read(File.ReadAllText(System.IO.Path.Combine(PortableApp.Samples,"Appliance practice.solar")));
         if(!session.Commit(appliances.Equipment!))throw new Exception(session.Message);
         PauseTime();
+        await VerifyPowerTrace();
         foreach(string kind in new[]{SplitAir.Id,WindowAir.Id})
         {
             var d=Board.Parts.Single(p=>p.Model==kind);
@@ -126,7 +127,7 @@ sealed partial class BoardWindow
     }
     bool Keys(Key key,bool ctrl)
     {
-        if(key==Key.Escape){if(session.Active)CancelDrag();else{session.Select(0);Inspect();}return true;}
+        if(key==Key.Escape){if(session.Active)CancelDrag();else if(pinnedTrace!=0)EndTrace();else{session.Select(0);Inspect();}return true;}
         if(session.Active)return false;
         if(ctrl && key is Key.Z or Key.Y){History(key==Key.Y);return true;}
         if(key is Key.Delete or Key.Back){session.Delete();Inspect();return true;}
@@ -137,7 +138,7 @@ sealed partial class BoardWindow
     {
         if(session.Selected is not BoardPart part || session.Pick(point)!=null)return false;
         if(session.CaseAt(point)!=part.Id)return false;
-        if(part.Spec.Kind==DeviceKind.BatteryRack || part.Spec.Style=="dhm1b" || session.SwitchAt(point)!=null)return false;
+        if(part.Spec.Kind==DeviceKind.BatteryRack || part.Spec.Style is "dhm1b" or "wall-outlet" || session.SwitchAt(point)!=null)return false;
         ToggleCover(part);return true;
     }
     void Down(Vector2 pt,int button)
@@ -169,12 +170,12 @@ sealed partial class BoardWindow
     }
     void Up(Vector2 pt,bool snap)
     {
-        var before=Board;int part=session.Selection,wire=session.Wire;
+        var before=Board;int part=session.Selection,wire=session.Wire,slot=session.HouseSlot;
         session.Up(pt,snap);
         if(hinged!=0 && lifting && !Board.Parts.Any(p=>p.Id==hinged && p.Open)){lidTimer.Stop();hinged=0;}
-        if(session.Switched && session.Selected is BoardPart {Spec.Style:"pv-box"} d && d.Open!=before.Part(d.Id).Open)AnimateLid(d.Id,d.Open);
+        if(session.Switched && session.Selected is BoardPart {Spec.Style:"pv-box" or HousePanel.Id} d && d.Open!=before.Part(d.Id).Open)AnimateLid(d.Id,d.Open);
         if(session.Switched && powerPage){keepScroll=true;Refresh();}
-        else if(before!=Board || session.Selection!=part || wire!=session.Wire || !dragging && session.Selected!=null)Inspect();
+        else if(before!=Board || session.Selection!=part || wire!=session.Wire || slot!=session.HouseSlot || !dragging && session.Selected!=null)Inspect();
         else{cached=null;Say();Queue();}
         dragging=false;
     }
@@ -286,6 +287,7 @@ sealed partial class BoardWindow
         foreach(var wire in session.Visible.Wires)
             if(wire.To==null)Mark(session.Projected(session.Visible.Path(wire)[^1]),false);
         while(sockets.Count>count){marks.Children.Remove(sockets[^1]);sockets.RemoveAt(sockets.Count-1);}
+        PaintTrace();
         ShowBadge();
     }
     void LeaveBoard(){pointer=new(-100,-100);HideBadge();}

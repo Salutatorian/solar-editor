@@ -9,6 +9,8 @@ static class PlugFit
     public static string Family(BoardPart device,string port)
     {
         if(port=="PLUG")return device.Model switch {"ev-240"=>"14-50","rv-120"=>"TT-30","vornado-vh2" or "makita-bo4556"=>"1-15",_=>"5-15"};
+        if(device.Model==HousePanel.Large)return "14-50";
+        if(device.Model==HousePanel.TSlot)return "5-20";
         if(Service(device.Spec))return port switch {"OUTLET 3"=>"TT-30","OUTLET 4"=>"14-50",_=>"5-20"};
         return "5-15";
     }

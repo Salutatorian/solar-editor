@@ -4,7 +4,7 @@ namespace SolarEditor;
 
 static class EquipmentCatalog
 {
-    public static readonly DeviceSpec[] All = InverterCatalog.All.Concat(Dihool.All).Concat(SixStringCombiner.All).Concat(ServicePanels.All).Concat(StorageCatalog.All).Concat(Examples()).Concat(Appliances.All.Select(d=>d with {Kind=DeviceKind.Appliance})).Concat(BatteryBays.All()).ToArray();
+    public static readonly DeviceSpec[] All = InverterCatalog.All.Concat(Dihool.All).Concat(SixStringCombiner.All).Concat(HousePanel.All).Concat(ServicePanels.All).Concat(StorageCatalog.All).Concat(Examples()).Concat(Appliances.All.Select(d=>d with {Kind=DeviceKind.Appliance})).Concat(BatteryBays.All()).ToArray();
     static readonly Dictionary<string,DeviceSpec> index=All.ToDictionary(d=>d.Id);
     public static DeviceSpec Find(string key)=>key.StartsWith("way:",StringComparison.Ordinal)?Wireways.Spec(key):index.TryGetValue(key,out var item)?item:
         throw new InvalidDataException("Unknown equipment model: "+key);
@@ -49,7 +49,7 @@ static class EquipmentCatalog
     }
 }
 
-record BoardPart(int Id,string Model,float X,float Y,bool Open=false,bool On=false,int Layout=0,int StringStart=0,int OffMask=0,int Rack=0,int Slot=0)
+partial record BoardPart(int Id,string Model,float X,float Y,bool Open=false,bool On=false,int Layout=0,int StringStart=0,int OffMask=0,int Rack=0,int Slot=0)
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public AirControl? Climate {get;init;}
@@ -147,8 +147,10 @@ partial record PowerBoard(BoardMount Mount,BoardPart[] Parts,BoardWire[] Wires)
     public BoardWire? At(Jack jack)=>Wires.FirstOrDefault(w=>w.Has(jack));
     public PowerBoard Replace(BoardPart item)=>this with {Parts=Parts.Select(p=>p.Id==item.Id?item:
         p.Rack==item.Id?BatteryBays.At(p,item,p.Slot):p).ToArray()};
-    public PowerBoard Remove(int id)=>this with {Parts=Parts.Where(d=>d.Id!=id).Select(d=>d.Rack==id?d with {Rack=0,Slot=0}:d).ToArray(),
+    public PowerBoard Remove(int id)=>this with {Parts=Parts.Where(d=>d.Id!=id).Select(d=>d.Rack==id?d with {Rack=0,Slot=0}:
+            d.PanelId==id?d with {PanelId=0,CircuitSlot=0}:d).ToArray(),
         Energy=Energy==null?null:Energy with {
+            HouseTrips=HousePanel.ClearTrips(Energy,id),
             StoredWh=Energy.StoredWh.Where(v=>v.Key!=id).ToDictionary(),
             Rooms=Energy.Rooms?.Where(v=>v.Key!=id).ToDictionary()},
         Wires=Wires.Where(w=>w.From.Device!=id && w.To?.Device!=id).Select(w=>Math.Abs(w.Way)==id?w with {Way=0,BeforeWay=-1}:w).ToArray()};
@@ -166,8 +168,11 @@ partial record PowerBoard(BoardMount Mount,BoardPart[] Parts,BoardWire[] Wires)
             if(part.Spec.Style=="dhm1b" && (part.OffMask>1 || part.OffMask==1 && part.On))return "Reset the tripped breaker before switching on.";
             if(part.OffMask is <0 or >31 || part.Rack==0 && part.Slot!=0)return "Invalid device settings.";
             if(part.Climate is { } remote && !remote.Valid(part))return "Invalid air conditioner settings.";
+            if(part.Schedule is { } timer && (!ApplianceSchedule.Supports(part) || !timer.Valid()))
+                return "Check the appliance schedule for invalid or overlapping times.";
             if(part.StringStart!=0 && (part.Model!="string" || !feeds.Add(part.StringStart)))return "That string already has a remote pair.";
         }
+        if(HousePanel.Issue(this) is string panelIssue)return panelIssue;
         if(Energy!=null && (Energy.StoredWh==null || Energy.Seconds is <0 or >3155760000 ||
             Energy.StoredWh.Any(p=>p.Value is <0 or >1e8 || !ids.Contains(p.Key)) || Energy.ProducedWh<0 || Energy.UsedWh<0))
             return "Invalid saved energy totals.";
@@ -286,7 +291,7 @@ partial record PowerBoard(BoardMount Mount,BoardPart[] Parts,BoardWire[] Wires)
                 port.StartsWith("AC OUT ") && !inverter.Spec.Ports.Any(n=>n.StartsWith("GRID ") ||
                     n.StartsWith("GEN ") || n.StartsWith("AC IN ") || n.StartsWith("LOAD ")),
             "generator"=>port.StartsWith("GEN ") || port.StartsWith("AC IN "),
-            "load" or "ac-load" or "rv-service" or "house-service" or "distribution-4-meter" or "daier-pop-4-20a-meter"=>
+            "load" or "ac-load" or "rv-service" or "house-service" or HousePanel.Id or "distribution-4-meter" or "daier-pop-4-20a-meter"=>
                 port.StartsWith("LOAD ") || port.StartsWith("AC OUT ") || port.StartsWith("SMART LOAD "),
             _=>true
         };
@@ -314,10 +319,14 @@ partial record PowerBoard(BoardMount Mount,BoardPart[] Parts,BoardWire[] Wires)
 partial class Project
 {
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public PowerBoard? Equipment {get;set;}
+    // Version 2 readers silently ignore new JSON properties. Prevent them
+    // from running a scheduled appliance 24/7 or losing branch state on save.
+    int RequiredVersion()=>Equipment==null?1:Equipment.Parts.Any(p=>
+        p.Schedule!=null || HousePanel.IsPanel(p) || HousePanel.IsOutlet(p))?3:2;
     public void SetEquipment(PowerBoard? board)
     {
         Equipment=board;
-        Version=board==null?1:2;
+        Version=RequiredVersion();
     }
     public BoardMount? FreeBoardPose()
     {

@@ -23,6 +23,8 @@ partial class Scene
         {
             var spec=item.Spec;
             if(spec.Style=="wireway")DrawWireway(item);
+            else if(HousePanel.IsHouse(spec))DrawHouse(item,item.Id==selected,hinged==item.Id?fraction:-1,
+                meter==null?board.Energy?.HouseTrips:meter.HouseTrips);
             else if(spec.Style=="appliance")
                 DrawAppliance(spec,item.Center,item.Open,item.Id==selected,item.On && meter?.Powered.Contains(item.Id)==true,
                     includeBlades:includeWires,mask:item.OffMask,climate:AirControl.Supports(item)?AirControl.For(item):null);
@@ -106,7 +108,7 @@ partial class Scene
                     if(board.Cord(wire)!="1-15")Beam(end-v*.008f,end-v*.008f-d*.019f,.0024f,Metal,14);
                     continue;
                 }
-                if(terminal is Jack outlet && outlet.Name.StartsWith("OUTLET ") && (PlugFit.Hinged(board.Part(outlet.Device).Spec) || board.Part(outlet.Device).Spec.Style is "extension" or "portable-box"))
+                if(terminal is Jack outlet && outlet.Name.StartsWith("OUTLET ") && (PlugFit.Hinged(board.Part(outlet.Device).Spec) || board.Part(outlet.Device).Spec.Style is "extension" or "portable-box" or "wall-outlet"))
                 {
                     // Plug body sits against the insert. A stepped grip and boot
                     // follow the straight part of the cord before its first bend.

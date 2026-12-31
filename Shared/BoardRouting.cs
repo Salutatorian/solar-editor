@@ -138,7 +138,7 @@ partial record PowerBoard
                 list.Add(hole);list.Add(hole+axis*(.023f+2*r));
                 }
             }
-            else if((PlugFit.Hinged(s) || s.Style is "extension" or "portable-box") && jack.Name.StartsWith("OUTLET "))
+            else if((PlugFit.Hinged(s) || s.Style is "extension" or "portable-box" or "wall-outlet") && jack.Name.StartsWith("OUTLET "))
                 list.Add(p+z*(r>.007f?.092f:.051f));
             else if(s.Style is "din" or "molded")
             {

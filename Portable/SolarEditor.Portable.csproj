@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
-    <Version>0.10.5</Version>
+    <Version>0.11.0</Version>
     <AssemblyName>SolarEditor</AssemblyName>
     <RootNamespace>SolarEditor</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -45,6 +45,7 @@
     <EmbeddedResource Include="../Catalog/*.tsv" Link="Catalog/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../Catalog/Inverters*.gz" Link="Catalog/%(Filename)%(Extension)" />
     <Content Include="THIRD-PARTY.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../DAY-TEST.md;../HOUSE-PANEL.md;../TRACE-POWER.md;../SHADE-MAP.md" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../Examples/*.solar" Link="Examples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../LICENSE;../NOTICE.txt;../README.md;../EQUIPMENT.md;../INVERTERS.md;../STORAGE.md;../POWER.md;../RACKS.md;../APPLIANCES.md;../CLAMPS.md;../COVERINGS.md;../MOUNT-FIT.md;../ROOF-REFERENCES.md;../REFERENCES.md" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

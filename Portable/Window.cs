@@ -444,6 +444,7 @@ internal sealed partial class PortableWindow:Window
         await equipment.VerifyBoard();
         equipment.Close();
         await dialog;
+        await VerifyStudies();
         Switch(Tool.Wiring);
         Point Tip(int id,bool plus)=>Screen(Leads().Single(l=>l.Panel.Id==id && l.Plus==plus).Point)!.Value;
         var from=Tip(2,true);var to=Tip(3,false);

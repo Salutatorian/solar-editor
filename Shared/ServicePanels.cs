@@ -331,16 +331,16 @@ partial class Scene
     // vertices leave actual openings rather than drawing slots over a solid cap.
     sealed class ServiceInsert
     {
-        public static readonly ServiceInsert[] Faces=[new(0),new(1),new(2)];
+        public static readonly ServiceInsert[] Faces=[new(0),new(1),new(2),new(3),new(4)];
         public readonly float Radius;
         readonly List<(Vector3 A,Vector3 B,Vector3 C,Vector3 D,Vector3 Normal,Vector3 Color)> faces=[];
 
         ServiceInsert(int type)
         {
-            bool small=type==0,split=type==2;
-            Radius=small?23:split?34:29;
+            bool wall=type is 3 or 4,small=type==0 || wall,split=type==2;
+            Radius=wall?17.5f:small?23:split?34:29;
             var curves=new List<Vector2[]>();
-            var plastic=new Vector3(.173f,.169f,.162f);
+            var plastic=wall?new Vector3(.926f,.917f,.866f):new Vector3(.173f,.169f,.162f);
             var brass=new Vector3(.919f,.626f,.247f);
             Vector3 Point(Vector2 a,float z=0)=>new(a.X*.001f,a.Y*.001f,z*.001f);
             Vector2[] Circle(float r)=>Enumerable.Range(0,32).Select(i=>{
@@ -367,7 +367,8 @@ partial class Scene
             if(small)
             {
                 // 5-20R neutral T, straight line slot, D-shaped earth.
-                curves.Add([new(-8,-1),new(-5,-1),new(-5,7),new(-8,7),
+                if(type==3)Rect(new(-6.35f,3),Vector2.UnitX,2.8f,9);
+                else curves.Add([new(-8,-1),new(-5,-1),new(-5,7),new(-8,7),
                     new(-8,4.4f),new(-12,4.4f),new(-12,1.6f),new(-8,1.6f)]);
                 Rect(new(6.35f,3),Vector2.UnitX,3,8);
                 Earth(-8,3.5f);

@@ -56,8 +56,8 @@ sealed partial class BoardWindow
     }
     void ToggleCover(BoardPart d)
     {
-        if(!session.Commit(Board.Replace(d with {Open=!d.Open}))){Say();return;}
-        if(PlugFit.Hinged(d.Spec) || d.Spec.Style=="pv-box")AnimateLid(d.Id,!d.Open);
+        if(!session.Commit(Board.Replace(d with {Open=!d.Open,Interior=false}))){Say();return;}
+        if(PlugFit.Hinged(d.Spec) || d.Spec.Style=="pv-box" || HousePanel.IsPanel(d))AnimateLid(d.Id,!d.Open);
         Inspect();
     }
     void ShowPower()
@@ -126,38 +126,45 @@ sealed partial class BoardWindow
                AirControl.Supports(p) && Board.Energy?.Rooms?.ContainsKey(p.Id)==true))PlayPause();
         var before=session.Meter;
         session.Meter=EnergySimulation.Step(session.Site,Board,0);
-        if(before==null || !before.Powered.SetEquals(session.Meter.Powered))cached=null;
+        if(before==null || !before.Powered.SetEquals(session.Meter.Powered) ||
+            !before.HouseTrips.SetEquals(session.Meter.HouseTrips))cached=null;
         FanMotion();
         UpdateMeters();
     }
     void UpdateMeters()
     {
         if(session.Meter is not EnergyReading m)return;
+        UpdateTrace();
         if(!powerPage)
         {
             if(devicePower!=null && session.Selected is BoardPart d)
                 devicePower.Text=DeviceReading(d,m);
             refreshAir?.Invoke(m);
+            refreshHouse?.Invoke(m);
             return;
         }
         if(totals==null || now==null || bank==null || notice==null)return;
         var elapsed=TimeSpan.FromSeconds(m.State.Seconds);
         var sky=EnergySimulation.SkyAt(session.Site.Sun,m.State.Seconds);
         now.Text=sky.Mode==Mode.Location?$"{sky.Time:ddd d MMM  ·  HH:mm:ss}   local time":
-            $"{elapsed.Days}d {elapsed:hh\\:mm\\:ss}   ·   {sky.Mode} sun (fixed)";
+            $"{ApplianceSchedule.ClockAt(sky,m.State.Seconds):HH:mm:ss}   ·   {sky.Mode} sun (fixed)   ·   day {elapsed.Days+1}";
         string flow=m.BatteryW>0?"Charging":m.BatteryW<0?"Discharging":"Idle";
         totals.Text=$"Solar    {m.SolarW:N0} W\nAC out    {m.LoadW:N0} W   /   {m.DemandW:N0} W requested\n{flow}    {Math.Abs(m.BatteryW):N0} W";
         bank.Text=(m.CapacityWh>0?$"{m.StoredWh/m.CapacityWh:P1}   ·   {m.StoredWh/1000:0.00} / {m.CapacityWh/1000:0.00} kWh":"No active bank")+
             $"\nBMS   {m.Reporting.Count} of {Board.Parts.Count(p=>p.Spec.Kind==DeviceKind.Battery)} reporting"+
             $"\nGenerated   {m.State.ProducedWh/1000:0.000} kWh\nDelivered   {m.State.UsedWh/1000:0.000} kWh";
         foreach(var d in Board.Parts)
-            if(meterRows.TryGetValue(d.Id,out var text))text.Text=DeviceReading(d,m);
+            if(meterRows.TryGetValue(d.Id,out var text))
+                text.Text=DeviceReading(d,m)+(d.Schedule==null?"":"\nDaily   "+d.Schedule.Label);
         notice.Text=string.Join("\n",m.Notes);
     }
     static string DeviceReading(BoardPart d,EnergyReading m)
     {
         float watts=m.DeviceW.GetValueOrDefault(d.Id);
         string draw=$"{watts:N0} W";
+        if(HousePanel.IsPanel(d))return HousePanel.Reading(d,m);
+        if(HousePanel.IsOutlet(d))return $"{draw}  ·  {(m.Powered.Contains(d.Id)?"supplied":"no supply")}";
+        if(m.TimerOff.Contains(d.Id) && !AirControl.Supports(d))return "Scheduled off   ·   0 W";
         if(d.Spec.Style=="dhm1b" && d.OffMask==1)return "Tripped · Both poles open";
         if(d.Spec.Kind==DeviceKind.Battery && EnergySimulation.CapacityWh(d)>0)
             return $"{m.State.StoredWh.GetValueOrDefault(d.Id)/EnergySimulation.CapacityWh(d):P1}   ·   {draw}   ·   {(m.Reporting.Contains(d.Id)?"BMS linked":"local only")}";
@@ -180,6 +187,7 @@ sealed partial class BoardWindow
     {
         Heading("Power simulation");
         now=Caption("");pane.Children.Add(now);
+        Pair("Run 24 hours",OpenDayTest,"Schedules",()=>EditTimers());
         ButtonRow(Board.Variations?"Power variation   ·   On":"Power variation   ·   Off",()=>{
             if(session.Commit(Board with {Variations=!Board.Variations}))Refresh(false);
             else Say();
@@ -196,6 +204,7 @@ sealed partial class BoardWindow
         {
             int id=p.Id;
             var label=p.Model switch{
+                HousePanel.Id=>"House panel",
                 "eg4-ll-48"=>"EG4 LL","inv-eg4-6000xp"=>"6000XP","inv-eg4-18kpv"=>"18kPV","inv-eg4-12kpv"=>"12kPV","distribution-4-meter"=>"AC box","ev-240"=>"EV 240 V","rv-120"=>"TT-30 cord","house-service"=>"House","rv-service"=>"RV panel",
                 _ when p.Spec.Style=="pv-box"=>"PV combiner",
                 _ when p.Spec.Kind==DeviceKind.Breaker=>p.BreakerRole()+" breaker",
@@ -226,6 +235,8 @@ sealed partial class BoardWindow
     void SwitchPanel(BoardPart d)
     {
         devicePower=null;
+        TraceButton(d);
+        if(HousePanel.IsHouse(d.Spec)){HouseEditor(d);return;}
         if(d.Spec.Kind==DeviceKind.BatteryRack){
             Note("Choose a bay or drag a rack battery into an empty slot. Move this frame to move the installed batteries together.");
             for(int k=1;k<=BatteryBays.Count(d);k++){
@@ -236,10 +247,11 @@ sealed partial class BoardWindow
             }
             return;
         }
-        if(AirControl.Supports(d)){AirRemote(d);return;}
+        if(AirControl.Supports(d)){AirRemote(d);TimerButton(d);return;}
         if(!BoardSession.HasSwitch(d) && d.Spec.Style!="extension")return;
         devicePower=Caption("");pane.Children.Add(devicePower);UpdateMeters();
         if(BoardSession.HasSwitch(d))Pair(SwitchText(d),()=>{session.Toggle(d.Id,-1);Refresh();},"Power",ShowPower);
+        if(ApplianceSchedule.Supports(d))TimerButton(d);
         void Bit(string name,int index)
         {
             bool live=(d.OffMask&(1<<index))==0;
